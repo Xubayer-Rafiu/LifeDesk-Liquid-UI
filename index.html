@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>LifeDesk — All-in-One Productivity Hub</title>
+    <meta name="description" content="Offline-first productivity workspace combining Clock, Notes, Calendar, Habits, Money Management, and Calculator with local IndexedDB persistence." />
+    <meta property="og:title" content="LifeDesk — All-in-One Productivity Hub" />
+    <meta property="og:description" content="Offline-first productivity workspace combining Clock, Notes, Calendar, Habits, Money Management, and Calculator with local IndexedDB persistence." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FDFBF7" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="LifeDesk" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64x64.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('lifedesk_theme_mode') || 'light';
+          var effective =
+            pref === 'light'
+              ? 'light'
+              : pref === 'dark'
+              ? 'dark'
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+          var root = document.documentElement;
+          root.classList.toggle('dark', effective === 'dark');
+          root.classList.toggle('light', effective === 'light');
+          var mat = localStorage.getItem('lifedesk_ui_material') || 'default';
+          if (mat !== 'default' && mat !== 'liquid-glass' && mat !== 'frosted-glass') {
+            mat = 'default';
+          }
+          root.setAttribute('data-theme', effective);
+          root.setAttribute('data-theme-mode', effective);
+          root.setAttribute('data-theme-preference', pref);
+          root.setAttribute('data-ui-material', mat);
+        } catch (e) {
+          document.documentElement.classList.add('light');
+          document.documentElement.setAttribute('data-ui-material', 'default');
+        }
+      })();
+    </script>
+  </head>
+  <body class="antialiased selection:bg-[var(--accent-primary)]/25">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

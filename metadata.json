@@ -1,0 +1,6 @@
+{
+  "name": "LifeDesk",
+  "description": "Offline-capable all-in-one productivity workspace combining Clock, Notepad, and Calendar with local IndexedDB storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
