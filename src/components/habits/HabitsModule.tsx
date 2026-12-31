@@ -57,12 +57,11 @@ import {
 import { generateId } from '../../lib/db';
 import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   BUTTON_TAP,
+  EASE_APPLE,
   SPRING_CONTROL,
-  SPRING_LAYOUT,
-  VIEW_TRANSITION,
 } from '../../lib/motion';
 
 type HabitsTab = 'today' | 'weekly' | 'goals' | 'analytics';
@@ -530,7 +529,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           <button
             type="button"
             onClick={() => openCreateGoal()}
-            className="inline-flex min-h-[40px] sm:h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            className="ld-frosted-control inline-flex min-h-[40px] sm:h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
           >
             <Compass className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
             New Goal
@@ -548,7 +547,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
 
       {/* Summary KPI Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1.5">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1.5">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">Today</div>
           <div className="flex items-baseline justify-between gap-1">
             <span className="font-display text-xl font-bold tabular-nums text-[var(--text-primary)]">
@@ -566,7 +565,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">Remaining</div>
           <div className="font-display text-xl font-bold tabular-nums text-[var(--text-primary)]">
             {summary.remainingToday}
@@ -576,7 +575,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">Current Streak</div>
           <div className="flex items-center gap-1.5 font-display text-xl font-bold tabular-nums text-[var(--accent-highlight-text)]">
             <Flame className="h-4 w-4" />
@@ -585,7 +584,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           <div className="text-[10px] text-[var(--text-secondary)]">Top active streak</div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">Best Streak</div>
           <div className="font-display text-xl font-bold tabular-nums text-[var(--text-primary)]">
             {summary.longestStreak}d
@@ -593,7 +592,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           <div className="text-[10px] text-[var(--text-secondary)]">All-time record</div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1.5">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1.5">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">This Week</div>
           <div className="flex items-baseline justify-between gap-1">
             <span className="font-display text-xl font-bold tabular-nums text-[var(--text-primary)]">
@@ -611,7 +610,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 space-y-1">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">30-Day Rate</div>
           <div className="font-display text-xl font-bold tabular-nums text-[var(--accent-secondary)]">
             {summary.monthlyConsistency}%
@@ -622,7 +621,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-muted)] pb-3">
-        <div className="inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] p-1 gap-1">
+        <div className="ld-frosted-segmented inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] p-1 gap-1">
           {(
             [
               { id: 'today' as HabitsTab, label: 'Today', icon: <Check className="h-3.5 w-3.5" /> },
@@ -644,10 +643,8 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                 }`}
               >
                 {isActive && (
-                  <motion.span
-                    layoutId={prefersReduced ? undefined : 'habits-tab-pill'}
-                    transition={SPRING_CONTROL}
-                    className="absolute inset-0 rounded-md bg-[var(--accent-primary)]"
+                  <span
+                    className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--accent-primary)] transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
@@ -712,19 +709,17 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
         )}
       </div>
 
-      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={tab}
-          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-          transition={VIEW_TRANSITION}
+          transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
         >
       {/* TAB 1: TODAY */}
       {tab === 'today' && (
         <div className="space-y-2.5">
           {filteredHabits.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[var(--border-muted)] bg-[var(--surface-card)] p-10 text-center space-y-3">
+            <div className="ld-frosted-surface rounded-xl border border-dashed border-[var(--border-muted)] bg-[var(--surface-card)] p-10 text-center space-y-3">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]">
                 <Target className="h-5 w-5" />
               </div>
@@ -760,11 +755,9 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
               const linkedGoals = (habit.goalIds || []).map((id) => goalMap.get(id)).filter(Boolean) as LifeGoal[];
 
               return (
-                <motion.div
+                <div
                   key={habit.id}
-                  layout={prefersReduced ? false : 'position'}
-                  transition={SPRING_LAYOUT}
-                  className={`rounded-xl border transition-colors p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                  className={`ld-perf-row ld-frosted-surface rounded-xl border transition-colors p-3.5 flex flex-wrap items-center justify-between gap-3 ${
                     isDone
                       ? 'border-[var(--accent-primary)]/40 bg-[var(--surface-card)]'
                       : 'border-[var(--border-muted)] bg-[var(--surface-card)]'
@@ -972,7 +965,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                       </button>
                     </div>
                   </div>
-                </motion.div>
+                </div>
               );
             })
           )}
@@ -981,7 +974,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
 
       {/* TAB 2: WEEKLY GRID */}
       {tab === 'weekly' && (
-        <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
+        <div className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border-muted)] px-4 py-3">
             <button
               type="button"
@@ -1117,7 +1110,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
       {tab === 'goals' && (
         <div className="space-y-5">
           {/* Life Vision */}
-          <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3">
+          <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[var(--accent-highlight)]" />
@@ -1206,7 +1199,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                   return (
                     <div
                       key={area.id}
-                      className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 flex flex-col justify-between gap-3"
+                      className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -1303,7 +1296,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                   return (
                     <div
                       key={goal.id}
-                      className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3"
+                      className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 space-y-0.5">
@@ -1397,7 +1390,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
       {tab === 'analytics' && (
         <div className="space-y-5">
           {/* 90-day Heatmap */}
-          <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-4">
+          <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -1439,7 +1432,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           </section>
 
           {/* Per-Habit Breakdown Table */}
-          <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
+          <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
             <div className="border-b border-[var(--border-muted)] px-5 py-3.5">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Habit Performance Breakdown
@@ -1514,7 +1507,6 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
         </div>
       )}
         </motion.div>
-      </AnimatePresence>
 
       {/* HABIT CREATE / EDIT MODAL */}
       <MotionModal

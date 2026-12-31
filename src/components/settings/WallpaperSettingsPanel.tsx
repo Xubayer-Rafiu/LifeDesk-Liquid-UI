@@ -29,7 +29,7 @@ import {
   resolveWallpaperBackground,
 } from '../../lib/wallpaper';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { BUTTON_TAP } from '../../lib/motion';
 
 interface WallpaperSettingsPanelProps {
   wallpaper: WallpaperSettings;
@@ -259,10 +259,8 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId="wallpaper-mode-pill"
-                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                    className="absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)]"
+                  <span
+                    className="absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)] transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
@@ -311,10 +309,8 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId="wallpaper-target-pill"
-                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                    className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm"
+                  <span
+                    className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}

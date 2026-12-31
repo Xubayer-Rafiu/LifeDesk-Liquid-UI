@@ -1,5 +1,4 @@
-import React from 'react';
-import { Reorder, useDragControls, useReducedMotion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -23,7 +22,6 @@ import {
   DEFAULT_BOTTOM_NAV_ITEMS,
   normalizeBottomNavItems,
 } from '../../types';
-import { SPRING_LAYOUT } from '../../lib/motion';
 
 interface BottomNavOrderPanelProps {
   items: AppRoute[] | undefined;
@@ -90,121 +88,51 @@ const SECTION_META: Record<
   },
 };
 
-interface SortableBottomNavRowProps {
-  id: AppRoute;
-  index: number;
-  total: number;
-  prefersReduced: boolean | null;
-  onMove: (index: number, delta: -1 | 1) => void;
-  onRemove: (id: AppRoute) => void;
-}
-
-const SortableBottomNavRow: React.FC<SortableBottomNavRowProps> = ({
-  id,
-  index,
-  total,
-  prefersReduced,
-  onMove,
-  onRemove,
-}) => {
-  const dragControls = useDragControls();
-  const meta = SECTION_META[id];
-  const isLast = total <= 1;
-
-  return (
-    <Reorder.Item
-      value={id}
-      dragListener={false}
-      dragControls={dragControls}
-      transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-      whileDrag={{
-        scale: 1.012,
-        boxShadow: '0 8px 22px -10px rgba(0,0,0,0.3)',
-        zIndex: 20,
-      }}
-      className="group flex items-center justify-between gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)]/75 px-2.5 py-2 select-none transition-colors hover:border-[var(--input-border)]"
-    >
-      <div className="flex items-center gap-2 min-w-0 flex-1">
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            dragControls.start(e);
-          }}
-          style={{ touchAction: 'none' }}
-          title="Drag to reorder"
-          aria-label={`Drag to reorder ${meta.label}`}
-          className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-[var(--text-secondary)]/70 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing"
-        >
-          <GripVertical className="h-3.5 w-3.5" />
-        </button>
-
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--surface-card)] border border-[var(--border-muted)] text-[var(--accent-primary)]">
-          {meta.icon}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-[var(--text-primary)] truncate">
-              {meta.label}
-            </span>
-            <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)] shrink-0">
-              {index + 1}
-            </span>
-          </div>
-          <p className="text-[11px] leading-snug text-[var(--text-secondary)] truncate">
-            {meta.description}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1 shrink-0">
-        <button
-          type="button"
-          disabled={index === 0}
-          onClick={() => onMove(index, -1)}
-          aria-label={`Move ${meta.label} up`}
-          title="Move up"
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
-        >
-          <ArrowUp className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={index === total - 1}
-          onClick={() => onMove(index, 1)}
-          aria-label={`Move ${meta.label} down`}
-          title="Move down"
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
-        >
-          <ArrowDown className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={isLast}
-          onClick={() => onRemove(id)}
-          aria-label={`Remove ${meta.label} from bottom navigation bar`}
-          title={isLast ? 'At least one shortcut is required' : `Remove ${meta.label}`}
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] hover:border-[var(--color-error-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:hover:text-[var(--text-secondary)] disabled:hover:border-[var(--border-muted)] disabled:cursor-not-allowed cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </Reorder.Item>
-  );
-};
-
-export const BottomNavOrderPanel: React.FC<BottomNavOrderPanelProps> = ({
+export const BottomNavOrderPanel: React.FC<BottomNavOrderPanelProps> = React.memo(({
   items,
   onChange,
 }) => {
-  const prefersReduced = useReducedMotion();
   const activeItems = normalizeBottomNavItems(items);
   const availableItems = ALL_BOTTOM_NAV_ROUTES.filter((id) => !activeItems.includes(id));
+  const [draggingId, setDraggingId] = useState<AppRoute | null>(null);
+  const activeRef = useRef(activeItems);
+  activeRef.current = activeItems;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const isDefault =
     activeItems.length === DEFAULT_BOTTOM_NAV_ITEMS.length &&
     activeItems.every((id, idx) => id === DEFAULT_BOTTOM_NAV_ITEMS[idx]);
+
+  useEffect(() => {
+    if (!draggingId) return;
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const row = el?.closest<HTMLElement>('[data-bottom-sort-id]');
+      const overId = row?.dataset.bottomSortId as AppRoute | undefined;
+      if (!overId || overId === draggingId) return;
+      const list = activeRef.current;
+      const fromIdx = list.indexOf(draggingId);
+      const toIdx = list.indexOf(overId);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+      const next = [...list];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      onChangeRef.current(normalizeBottomNavItems(next));
+    };
+
+    const stopDrag = () => setDraggingId(null);
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', stopDrag);
+    window.addEventListener('pointercancel', stopDrag);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', stopDrag);
+      window.removeEventListener('pointercancel', stopDrag);
+    };
+  }, [draggingId]);
 
   const handleMove = (index: number, delta: -1 | 1) => {
     const nextIndex = index + delta;
@@ -249,24 +177,91 @@ export const BottomNavOrderPanel: React.FC<BottomNavOrderPanelProps> = ({
       )}
 
       {/* Active Bottom Bar Shortcuts */}
-      <Reorder.Group
-        axis="y"
-        values={activeItems}
-        onReorder={(next) => onChange(normalizeBottomNavItems(next))}
-        className="space-y-1.5"
-      >
-        {activeItems.map((id, idx) => (
-          <SortableBottomNavRow
-            key={id}
-            id={id}
-            index={idx}
-            total={activeItems.length}
-            prefersReduced={prefersReduced}
-            onMove={handleMove}
-            onRemove={handleRemove}
-          />
-        ))}
-      </Reorder.Group>
+      <ul className="space-y-1.5">
+        {activeItems.map((id, index) => {
+          const meta = SECTION_META[id];
+          const isLast = activeItems.length <= 1;
+          const isDragging = draggingId === id;
+          return (
+            <li
+              key={id}
+              data-bottom-sort-id={id}
+              className={`group flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 select-none transition-[border-color,background-color,box-shadow,transform] duration-150 ${
+                isDragging
+                  ? 'scale-[1.012] border-[var(--accent-primary)]/60 bg-[var(--surface-card)] shadow-lg z-20 relative'
+                  : 'border-[var(--border-muted)] bg-[var(--app-background)]/75 hover:border-[var(--input-border)]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    setDraggingId(id);
+                  }}
+                  style={{ touchAction: 'none' }}
+                  title="Drag to reorder"
+                  aria-label={`Drag to reorder ${meta.label}`}
+                  className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-[var(--text-secondary)]/70 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing"
+                >
+                  <GripVertical className="h-3.5 w-3.5" />
+                </button>
+
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--surface-card)] border border-[var(--border-muted)] text-[var(--accent-primary)]">
+                  {meta.icon}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                      {meta.label}
+                    </span>
+                    <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)] shrink-0">
+                      {index + 1}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-[var(--text-secondary)] truncate">
+                    {meta.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={() => handleMove(index, -1)}
+                  aria-label={`Move ${meta.label} up`}
+                  title="Move up"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={index === activeItems.length - 1}
+                  onClick={() => handleMove(index, 1)}
+                  aria-label={`Move ${meta.label} down`}
+                  title="Move down"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={isLast}
+                  onClick={() => handleRemove(id)}
+                  aria-label={`Remove ${meta.label} from bottom navigation bar`}
+                  title={isLast ? 'At least one shortcut is required' : `Remove ${meta.label}`}
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] hover:border-[var(--color-error-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:hover:text-[var(--text-secondary)] disabled:hover:border-[var(--border-muted)] disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
 
       {/* Available Sections to Add */}
       <div className="space-y-2 border-t border-[var(--border-muted)]/70 pt-3">
@@ -317,4 +312,4 @@ export const BottomNavOrderPanel: React.FC<BottomNavOrderPanelProps> = ({
       </p>
     </div>
   );
-};
+});

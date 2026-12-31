@@ -1,5 +1,4 @@
-import React from 'react';
-import { Reorder, useDragControls, useReducedMotion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,7 +18,6 @@ import {
   SidebarNavRoute,
   normalizeSidebarOrder,
 } from '../../types';
-import { SPRING_LAYOUT } from '../../lib/motion';
 
 interface SidebarOrderPanelProps {
   order: SidebarNavRoute[] | undefined;
@@ -72,104 +70,47 @@ const SECTION_META: Record<
   },
 };
 
-interface SortableNavRowProps {
-  id: SidebarNavRoute;
-  index: number;
-  total: number;
-  prefersReduced: boolean | null;
-  onMove: (index: number, delta: -1 | 1) => void;
-}
-
-const SortableNavRow: React.FC<SortableNavRowProps> = ({
-  id,
-  index,
-  total,
-  prefersReduced,
-  onMove,
-}) => {
-  const dragControls = useDragControls();
-  const meta = SECTION_META[id];
-
-  return (
-    <Reorder.Item
-      value={id}
-      dragListener={false}
-      dragControls={dragControls}
-      transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-      whileDrag={{
-        scale: 1.012,
-        boxShadow: '0 8px 22px -10px rgba(0,0,0,0.3)',
-        zIndex: 20,
-      }}
-      className="group flex items-center justify-between gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)]/75 px-2.5 py-2 select-none transition-colors hover:border-[var(--input-border)]"
-    >
-      <div className="flex items-center gap-2 min-w-0 flex-1">
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            dragControls.start(e);
-          }}
-          style={{ touchAction: 'none' }}
-          title="Drag to reorder"
-          aria-label={`Drag to reorder ${meta.label}`}
-          className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-[var(--text-secondary)]/70 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing"
-        >
-          <GripVertical className="h-3.5 w-3.5" />
-        </button>
-
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--surface-card)] border border-[var(--border-muted)] text-[var(--accent-primary)]">
-          {meta.icon}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-[var(--text-primary)] truncate">
-              {meta.label}
-            </span>
-            <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)] shrink-0">
-              {index + 1}
-            </span>
-          </div>
-          <p className="text-[11px] leading-snug text-[var(--text-secondary)] truncate">
-            {meta.description}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1 shrink-0">
-        <button
-          type="button"
-          disabled={index === 0}
-          onClick={() => onMove(index, -1)}
-          aria-label={`Move ${meta.label} up`}
-          title="Move up"
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
-        >
-          <ArrowUp className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={index === total - 1}
-          onClick={() => onMove(index, 1)}
-          aria-label={`Move ${meta.label} down`}
-          title="Move down"
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
-        >
-          <ArrowDown className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </Reorder.Item>
-  );
-};
-
-export const SidebarOrderPanel: React.FC<SidebarOrderPanelProps> = ({
+export const SidebarOrderPanel: React.FC<SidebarOrderPanelProps> = React.memo(({
   order,
   onChange,
 }) => {
-  const prefersReduced = useReducedMotion();
   const normalized = normalizeSidebarOrder(order);
   const isDefault = normalized.every((id, idx) => id === DEFAULT_SIDEBAR_ORDER[idx]);
+  const [draggingId, setDraggingId] = useState<SidebarNavRoute | null>(null);
+  const normalizedRef = useRef(normalized);
+  normalizedRef.current = normalized;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    if (!draggingId) return;
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const row = el?.closest<HTMLElement>('[data-sidebar-sort-id]');
+      const overId = row?.dataset.sidebarSortId as SidebarNavRoute | undefined;
+      if (!overId || overId === draggingId) return;
+      const list = normalizedRef.current;
+      const fromIdx = list.indexOf(draggingId);
+      const toIdx = list.indexOf(overId);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+      const next = [...list];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      onChangeRef.current(normalizeSidebarOrder(next));
+    };
+
+    const stopDrag = () => setDraggingId(null);
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', stopDrag);
+    window.addEventListener('pointercancel', stopDrag);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', stopDrag);
+      window.removeEventListener('pointercancel', stopDrag);
+    };
+  }, [draggingId]);
 
   const handleMove = (index: number, delta: -1 | 1) => {
     const nextIndex = index + delta;
@@ -198,27 +139,84 @@ export const SidebarOrderPanel: React.FC<SidebarOrderPanelProps> = ({
         </button>
       </div>
 
-      <Reorder.Group
-        axis="y"
-        values={normalized}
-        onReorder={(next) => onChange(normalizeSidebarOrder(next))}
-        className="space-y-1.5"
-      >
-        {normalized.map((id, idx) => (
-          <SortableNavRow
-            key={id}
-            id={id}
-            index={idx}
-            total={normalized.length}
-            prefersReduced={prefersReduced}
-            onMove={handleMove}
-          />
-        ))}
-      </Reorder.Group>
+      <ul className="space-y-1.5">
+        {normalized.map((id, index) => {
+          const meta = SECTION_META[id];
+          const isDragging = draggingId === id;
+          return (
+            <li
+              key={id}
+              data-sidebar-sort-id={id}
+              className={`group flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 select-none transition-[border-color,background-color,box-shadow,transform] duration-150 ${
+                isDragging
+                  ? 'scale-[1.012] border-[var(--accent-primary)]/60 bg-[var(--surface-card)] shadow-lg z-20 relative'
+                  : 'border-[var(--border-muted)] bg-[var(--app-background)]/75 hover:border-[var(--input-border)]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    setDraggingId(id);
+                  }}
+                  style={{ touchAction: 'none' }}
+                  title="Drag to reorder"
+                  aria-label={`Drag to reorder ${meta.label}`}
+                  className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-[var(--text-secondary)]/70 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing"
+                >
+                  <GripVertical className="h-3.5 w-3.5" />
+                </button>
+
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--surface-card)] border border-[var(--border-muted)] text-[var(--accent-primary)]">
+                  {meta.icon}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                      {meta.label}
+                    </span>
+                    <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)] shrink-0">
+                      {index + 1}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-[var(--text-secondary)] truncate">
+                    {meta.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={() => handleMove(index, -1)}
+                  aria-label={`Move ${meta.label} up`}
+                  title="Move up"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={index === normalized.length - 1}
+                  onClick={() => handleMove(index, 1)}
+                  aria-label={`Move ${meta.label} down`}
+                  title="Move down"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--input-border)] disabled:opacity-30 disabled:hover:bg-[var(--surface-card)] disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
 
       <p className="mt-auto pt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
         Drag the grip handle or use arrows to reorder. All sections remain accessible in both desktop and mobile menus.
       </p>
     </div>
   );
-};
+});

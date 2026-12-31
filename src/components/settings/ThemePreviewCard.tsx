@@ -65,7 +65,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = React.memo(({
   }, [isDark, palette, tokens]);
 
   return (
-    <div className="sticky top-0 z-20 -mx-1 px-1 pt-1 pb-2.5 bg-[var(--surface-card)]/95 backdrop-blur-md">
+    <div className="ld-preview-sticky sticky top-0 z-20 -mx-1 px-1 pt-1 pb-2.5 bg-[var(--surface-card)]/95 backdrop-blur-md">
       <div
         className="overflow-hidden rounded-xl border shadow-sm transition-colors"
         style={{

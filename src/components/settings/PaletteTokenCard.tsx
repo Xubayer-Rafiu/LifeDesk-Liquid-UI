@@ -38,7 +38,7 @@ export const PaletteTokenCard: React.FC<PaletteTokenCardProps> = React.memo(({
   );
 
   return (
-    <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-3.5 transition-colors hover:border-[var(--input-border)]">
+    <div className="ld-inner-tile flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-3.5 transition-colors hover:border-[var(--input-border)]">
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-2">
           <span className="text-xs font-semibold text-[var(--text-primary)] leading-snug">

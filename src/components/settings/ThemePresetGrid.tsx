@@ -23,7 +23,7 @@ const ThemePresetCard: React.FC<{
       type="button"
       onClick={() => onSelect(preset)}
       aria-pressed={isActive}
-      className={`group flex flex-col gap-2.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+      className={`ld-inner-tile group flex flex-col gap-2.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
         isActive
           ? 'border-[var(--accent-primary)] bg-[var(--app-background)] ring-1 ring-[var(--accent-primary)]'
           : 'border-[var(--border-muted)] bg-[var(--app-background)] hover:border-[var(--input-border)] hover:bg-[var(--surface-hover)]/45'

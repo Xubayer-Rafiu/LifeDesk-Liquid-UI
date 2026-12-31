@@ -140,7 +140,7 @@ const DashboardLiveClock: React.FC<DashboardLiveClockProps> = ({ settings }) => 
       <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--ed-muted)] dark:text-[var(--accent-primary)] dark:opacity-85 truncate">
         {greeting} · {settings.timezone} · {tzOffset}
       </p>
-      <div className="mt-2.5 sm:mt-3 flex flex-wrap items-baseline gap-1.5 sm:gap-2.5 tabular-nums text-[var(--ed-ink)] dark:text-[var(--accent-primary)]">
+      <div className="ld-clock-digits ld-glass-num-lg mt-2.5 sm:mt-3 flex flex-wrap items-baseline gap-1.5 sm:gap-2.5 tabular-nums text-[var(--ed-ink)] dark:text-[var(--accent-primary)]">
         <span className="text-[clamp(2.35rem,8vw,5.25rem)] font-bold leading-none tracking-[-0.045em]">
           {timeParts.main}
         </span>
@@ -148,7 +148,7 @@ const DashboardLiveClock: React.FC<DashboardLiveClockProps> = ({ settings }) => 
           :{timeParts.seconds}
         </span>
         {timeParts.period && (
-          <span className="ml-0.5 inline-flex min-w-[3.1em] items-center justify-center rounded-md border border-[var(--ed-hairline)] bg-[var(--ed-surface-alt)] px-2 py-0.5 text-[11px] sm:text-xs font-semibold tracking-wider text-[var(--ed-ink)] dark:text-[var(--accent-primary)]">
+          <span className="ld-clock-badge ml-0.5 inline-flex min-w-[3.1em] items-center justify-center rounded-md border border-[var(--ed-hairline)] bg-[var(--ed-surface-alt)] px-2 py-0.5 text-[11px] sm:text-xs font-semibold tracking-wider text-[var(--ed-ink)] dark:text-[var(--accent-primary)]">
             {timeParts.period}
           </span>
         )}
@@ -200,8 +200,8 @@ const DashboardTimerDigits: React.FC<{ timer: TimerItem; size?: 'lg' | 'sm' }> =
     <div
       className={
         size === 'sm'
-          ? 'tabular-nums text-xl font-bold tracking-[-0.02em] text-[var(--ed-ink)] dark:text-[var(--accent-primary)]'
-          : 'mt-1 tabular-nums text-5xl font-bold tracking-[-0.03em] text-[var(--ed-ink)] dark:text-[var(--accent-primary)]'
+          ? 'ld-clock-digits ld-glass-num-sm tabular-nums text-xl font-bold tracking-[-0.02em] text-[var(--ed-ink)] dark:text-[var(--accent-primary)]'
+          : 'ld-clock-digits ld-glass-num-lg mt-1 tabular-nums text-5xl font-bold tracking-[-0.03em] text-[var(--ed-ink)] dark:text-[var(--accent-primary)]'
       }
     >
       {formatDuration(liveRem)}
@@ -410,7 +410,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
         return (
           <section
             key={id}
-            className="editorial-card md:col-span-2 p-4 sm:p-8"
+            className="editorial-card ld-clock-well md:col-span-2 p-4 sm:p-8"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <DashboardLiveClock settings={settings} />
@@ -438,10 +438,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
                         }`}
                       >
                         {active && (
-                          <motion.span
-                            layoutId={prefersReduced ? undefined : 'dash-clock-fmt-pill'}
-                            transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                            className="absolute inset-0 -z-10 rounded-md bg-[var(--ed-active-bg)] dark:bg-[var(--accent-primary)]"
+                          <span
+                            className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--ed-active-bg)] dark:bg-[var(--accent-primary)] transition-opacity duration-150"
                             aria-hidden="true"
                           />
                         )}
@@ -622,10 +620,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
                           }`}
                         >
                           {active && (
-                            <motion.span
-                              layoutId={prefersReduced ? undefined : 'dash-timer-mode-pill'}
-                              transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                              className="absolute inset-0 rounded-md bg-[var(--ed-active-bg)]"
+                            <span
+                              className="ld-segmented-thumb absolute inset-0 rounded-md bg-[var(--ed-active-bg)] transition-opacity duration-150"
                               aria-hidden="true"
                             />
                           )}
@@ -676,36 +672,22 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
                 </button>
               </div>
             ) : (
-              <motion.div
-                layout={prefersReduced ? false : 'size'}
-                transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-                className="relative overflow-hidden"
-              >
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {dashTimerMode === 'selected' ? (
-                    <motion.div
-                      key="dash-mode-selected"
-                      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                      transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
-                      className="w-full mt-3.5"
-                    >
-                      <AnimatePresence mode="popLayout" initial={false}>
-                        <motion.div
-                          key={selectedTimer.id}
-                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                          transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
-                          className="w-full"
-                        >
+              <div className="relative overflow-hidden">
+                {dashTimerMode === 'selected' ? (
+                  <motion.div
+                    key={`dash-mode-selected-${selectedTimer.id}`}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+                    className="w-full mt-3.5"
+                  >
+                    <div className="w-full">
                           {isSelectedPreparing ? (
                             <div>
                               <p className="text-xs font-medium text-[var(--accent-amber)]">
                                 {timerPreStartState.label || selectedTimer.label} · Preparing to start
                               </p>
-                              <div className="mt-1 tabular-nums text-5xl font-bold tracking-tight text-[var(--ed-ink)] dark:text-[var(--accent-primary)]">
+                              <div className="ld-clock-digits ld-glass-num-lg mt-1 tabular-nums text-5xl font-bold tracking-tight text-[var(--ed-ink)] dark:text-[var(--accent-primary)]">
                                 {timerPreStartState.remainingSeconds}s
                               </div>
                               <div className="mt-4 flex items-center gap-2">
@@ -763,10 +745,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
                               </div>
                             </div>
                           )}
-                        </motion.div>
-                      </AnimatePresence>
-                    </motion.div>
-                  ) : (
+                    </div>
+                  </motion.div>
+                ) : (
                     <motion.div
                       key="dash-mode-all"
                       initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
@@ -800,7 +781,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
                               </div>
                               <div className="mt-0.5 flex items-center gap-2">
                                 {preparing ? (
-                                  <span className="tabular-nums text-lg font-bold text-[var(--accent-amber)]">
+                                  <span className="ld-clock-digits ld-glass-num-sm tabular-nums text-lg font-bold text-[var(--accent-amber)]">
                                     {timerPreStartState.remainingSeconds}s · Preparing
                                   </span>
                                 ) : (
@@ -875,8 +856,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
                       })}
                     </motion.div>
                   )}
-                </AnimatePresence>
-              </motion.div>
+              </div>
             )}
           </section>
         );

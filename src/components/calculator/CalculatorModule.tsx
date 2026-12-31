@@ -284,7 +284,7 @@ export const CalculatorModule: React.FC = memo(() => {
           </p>
         </div>
 
-        <div className="relative inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
+        <div className="ld-frosted-segmented relative inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
           <button
             type="button"
             onClick={() => setMode('standard')}
@@ -295,10 +295,9 @@ export const CalculatorModule: React.FC = memo(() => {
             }`}
           >
             {mode === 'standard' && (
-              <motion.span
-                layoutId="calc-mode-pill"
-                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                className="absolute inset-0 -z-10 rounded-lg bg-[var(--surface-card)] shadow-sm"
+              <span
+                className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
+                aria-hidden="true"
               />
             )}
             <Calculator className="h-3.5 w-3.5" />
@@ -314,10 +313,9 @@ export const CalculatorModule: React.FC = memo(() => {
             }`}
           >
             {mode === 'cashout' && (
-              <motion.span
-                layoutId="calc-mode-pill"
-                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                className="absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm"
+              <span
+                className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm transition-opacity duration-150"
+                aria-hidden="true"
               />
             )}
             <Banknote className="h-3.5 w-3.5" />
@@ -337,8 +335,8 @@ export const CalculatorModule: React.FC = memo(() => {
           className="grid grid-cols-1 lg:grid-cols-3 gap-5"
         >
           {/* Calculator body */}
-          <section className="calc-surface lg:col-span-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-4">
-            <div className="rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-4 sm:p-5 text-right min-h-[120px] flex flex-col justify-between">
+          <section className="calc-surface ld-frosted-surface lg:col-span-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-4">
+            <div className="ld-calc-display rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-4 sm:p-5 text-right min-h-[120px] flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
                 <span className="truncate font-mono">{expr || 'Use keyboard or tap buttons'}</span>
                 <div className="flex items-center gap-1 shrink-0">
@@ -384,12 +382,12 @@ export const CalculatorModule: React.FC = memo(() => {
                   onClick={() => (btn.action ? btn.action() : appendToken(btn.token || btn.label))}
                   className={`calc-btn flex h-[56px] sm:h-[60px] items-center justify-center rounded-xl text-base font-semibold cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] ${
                     btn.kind === 'eq'
-                      ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)]'
+                      ? 'border border-transparent bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)]'
                       : btn.kind === 'op'
-                      ? 'bg-[var(--surface-elevated)] text-[var(--accent-teal)] border border-[var(--border-muted)] hover:bg-[var(--surface-hover)]'
+                      ? 'ld-calc-btn bg-[var(--surface-elevated)] text-[var(--accent-teal)] border border-[var(--border-muted)] hover:bg-[var(--surface-hover)]'
                       : btn.kind === 'fn'
-                      ? 'bg-[var(--surface-elevated)] text-[var(--accent-amber)] border border-[var(--border-muted)] hover:bg-[var(--surface-hover)]'
-                      : 'border border-[var(--border-muted)] bg-[var(--input-background)] text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] font-mono'
+                      ? 'ld-calc-btn bg-[var(--surface-elevated)] text-[var(--accent-amber)] border border-[var(--border-muted)] hover:bg-[var(--surface-hover)]'
+                      : 'ld-calc-btn border border-[var(--border-muted)] bg-[var(--input-background)] text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] font-mono'
                   }`}
                 >
                   {btn.label}
@@ -399,7 +397,7 @@ export const CalculatorModule: React.FC = memo(() => {
           </section>
 
           {/* Calculation History */}
-          <section className="calc-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 flex flex-col">
+          <section className="calc-surface ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 flex flex-col">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-muted)]">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                 <History className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
@@ -468,7 +466,7 @@ export const CalculatorModule: React.FC = memo(() => {
           className="grid grid-cols-1 lg:grid-cols-5 gap-5"
         >
           {/* Inputs */}
-          <section className="calc-surface lg:col-span-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-4">
+          <section className="calc-surface ld-frosted-surface lg:col-span-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Withdrawal Inputs
@@ -628,7 +626,7 @@ export const CalculatorModule: React.FC = memo(() => {
           </section>
 
           {/* Breakdown & Formula */}
-          <section className="calc-surface lg:col-span-3 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-5">
+          <section className="calc-surface ld-frosted-surface lg:col-span-3 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-[var(--border-muted)]">
               <div>
                 <p className="text-xs text-[var(--text-secondary)]">
@@ -647,25 +645,25 @@ export const CalculatorModule: React.FC = memo(() => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-lg bg-[var(--surface-elevated)] p-3.5">
+              <div className="ld-inner-tile rounded-lg bg-[var(--surface-elevated)] p-3.5">
                 <p className="text-[var(--text-secondary)]">Available Balance</p>
                 <p className="mt-1 font-mono tabular-nums text-base font-semibold text-[var(--text-primary)]">
                   {fmtTaka(cashOutResult.availableBalance)}
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--surface-elevated)] p-3.5">
+              <div className="ld-inner-tile rounded-lg bg-[var(--surface-elevated)] p-3.5">
                 <p className="text-[var(--text-secondary)]">Estimated Charge</p>
                 <p className="mt-1 font-mono tabular-nums text-base font-semibold text-[var(--accent-amber)]">
                   {fmtTaka(cashOutResult.estimatedCharge)}
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--surface-elevated)] p-3.5">
+              <div className="ld-inner-tile rounded-lg bg-[var(--surface-elevated)] p-3.5">
                 <p className="text-[var(--text-secondary)]">Total Deducted</p>
                 <p className="mt-1 font-mono tabular-nums text-base font-semibold text-[var(--text-primary)]">
                   {fmtTaka(cashOutResult.totalDeducted)}
                 </p>
               </div>
-              <div className="rounded-lg bg-[var(--surface-elevated)] p-3.5">
+              <div className="ld-inner-tile rounded-lg bg-[var(--surface-elevated)] p-3.5">
                 <p className="text-[var(--text-secondary)]">Remaining Balance</p>
                 <p className="mt-1 font-mono tabular-nums text-base font-semibold text-[var(--accent-teal)]">
                   {fmtTaka(cashOutResult.remainingBalance)}
@@ -673,7 +671,7 @@ export const CalculatorModule: React.FC = memo(() => {
               </div>
             </div>
 
-            <div className="rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] p-4 space-y-1.5">
+            <div className="ld-inner-tile rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] p-4 space-y-1.5">
               <p className="text-xs font-semibold text-[var(--text-primary)]">
                 Calculation Formula
               </p>

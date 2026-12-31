@@ -1,4 +1,4 @@
-import { CustomThemePalettes } from '../types';
+import { CustomThemePalettes, UiMaterial } from '../types';
 import {
   FloatingWindowAction,
   FloatingWindowStatePayload,
@@ -9,6 +9,8 @@ import {
   buildThemeTokenMap,
   getStoredCustomPalettes,
   getStoredThemeMode,
+  getStoredUiMaterial,
+  normalizeUiMaterial,
   resolveEffectiveTheme,
 } from './themes';
 
@@ -76,6 +78,7 @@ const activeElectronWindows = new Map<string, ElectronFloatingEntry>();
 let electronListenersBound = false;
 let latestCustomPalettes: CustomThemePalettes | null = null;
 let latestEffectiveTheme: 'light' | 'dark' | null = null;
+let latestUiMaterial: UiMaterial | null = null;
 
 // Clean crisp SVG icons matching the compact reference layout
 const ICON_EXPAND = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -142,20 +145,31 @@ function getCurrentEffectiveTheme(explicit?: 'light' | 'dark'): 'light' | 'dark'
   return resolveEffectiveTheme(getStoredThemeMode());
 }
 
+function getCurrentUiMaterial(): UiMaterial {
+  if (latestUiMaterial) return latestUiMaterial;
+  if (typeof document !== 'undefined') {
+    const attr = document.documentElement.getAttribute('data-ui-material');
+    if (attr) return normalizeUiMaterial(attr);
+  }
+  return getStoredUiMaterial();
+}
+
 function buildThemePayload(
   effective: 'light' | 'dark',
-  customPalettes?: CustomThemePalettes | null
+  customPalettes?: CustomThemePalettes | null,
+  uiMaterial?: UiMaterial | null
 ): { payload: FloatingWindowThemePayload; signature: string } {
   const palettes = customPalettes ?? latestCustomPalettes ?? getStoredCustomPalettes();
+  const material = uiMaterial ? normalizeUiMaterial(uiMaterial) : getCurrentUiMaterial();
   const tokens = buildThemeTokenMap(effective, palettes);
   const shadow =
     effective === 'dark'
       ? '0 18px 42px -12px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.35)'
       : '0 18px 38px -14px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(15, 23, 42, 0.1)';
 
-  const signature = `${effective}:${tokens['--surface-card']}:${tokens['--app-background']}:${tokens['--border-muted']}:${tokens['--accent-primary']}:${tokens['--accent-primary-fg']}:${tokens['--text-primary']}:${tokens['--text-secondary']}`;
+  const signature = `${effective}:${material}:${tokens['--surface-card']}:${tokens['--app-background']}:${tokens['--border-muted']}:${tokens['--accent-primary']}:${tokens['--accent-primary-fg']}:${tokens['--text-primary']}:${tokens['--text-secondary']}`;
   return {
-    payload: { effective, tokens, shadow },
+    payload: { effective, uiMaterial: material, tokens, shadow },
     signature,
   };
 }
@@ -354,17 +368,20 @@ export function closeAllFloatingWindows(): void {
 function applyFloatingTheme(
   win: Window,
   effective: 'light' | 'dark',
-  customPalettes?: CustomThemePalettes | null
+  customPalettes?: CustomThemePalettes | null,
+  uiMaterial?: UiMaterial | null
 ): string {
   const doc = win.document;
   const root = doc.documentElement;
   const isDark = effective === 'dark';
-  const { payload, signature } = buildThemePayload(effective, customPalettes);
+  const { payload, signature } = buildThemePayload(effective, customPalettes, uiMaterial);
+  const material = payload.uiMaterial || 'default';
 
   root.classList.toggle('dark', isDark);
   root.classList.toggle('light', !isDark);
   root.setAttribute('data-theme', effective);
   root.setAttribute('data-theme-mode', effective);
+  root.setAttribute('data-ui-material', material);
   root.style.colorScheme = effective;
 
   for (const [k, v] of Object.entries(payload.tokens)) {
@@ -422,11 +439,15 @@ function copyFontFacesIntoFloatingHead(doc: Document): void {
 
 export function syncFloatingWindowsTheme(
   effective: 'light' | 'dark',
-  customPalettes?: CustomThemePalettes | null
+  customPalettes?: CustomThemePalettes | null,
+  uiMaterial?: UiMaterial | null
 ): void {
   latestEffectiveTheme = effective;
   if (customPalettes !== undefined) {
     latestCustomPalettes = customPalettes;
+  }
+  if (uiMaterial !== undefined && uiMaterial !== null) {
+    latestUiMaterial = normalizeUiMaterial(uiMaterial);
   }
 
   for (const [key, entry] of activeFloatingWindows.entries()) {
@@ -435,7 +456,7 @@ export function syncFloatingWindowsTheme(
       continue;
     }
     try {
-      entry.themeSignature = applyFloatingTheme(entry.win, effective, customPalettes);
+      entry.themeSignature = applyFloatingTheme(entry.win, effective, customPalettes, uiMaterial);
     } catch {
       activeFloatingWindows.delete(key);
     }
@@ -447,7 +468,7 @@ export function syncFloatingWindowsTheme(
     window.electronAPI?.syncFloatingWindowTheme
   ) {
     try {
-      const { payload } = buildThemePayload(effective, customPalettes);
+      const { payload } = buildThemePayload(effective, customPalettes, uiMaterial);
       window.electronAPI.syncFloatingWindowTheme(payload);
     } catch {
       // ignore
@@ -630,6 +651,199 @@ function buildFloatingDocument(
     .circle-secondary:hover {
       background: var(--float-reset-hover, var(--surface-hover));
       border-color: var(--input-border);
+    }
+    /* Liquid Glass floating window */
+    html[data-ui-material="liquid-glass"],
+    html[data-ui-material="liquid-glass"] body {
+      background: var(--app-background);
+      background-image:
+        radial-gradient(circle at 14% 12%, var(--ld-liquid-ambient-primary), transparent 58%),
+        radial-gradient(circle at 86% 88%, var(--ld-liquid-ambient-secondary), transparent 60%);
+    }
+    html[data-ui-material="liquid-glass"] .shell {
+      background-color: var(--ld-liquid-floating-bg);
+      background-image:
+        radial-gradient(120% 70% at 14% 0%, var(--ld-liquid-caustic) 0%, transparent 56%),
+        radial-gradient(90% 62% at 92% 100%, var(--ld-liquid-tint-soft) 0%, transparent 66%),
+        linear-gradient(160deg, var(--ld-liquid-sheen-top) 0%, var(--ld-liquid-sheen-mid) 30%, transparent 62%, var(--ld-liquid-tint-secondary) 100%);
+      border-color: var(--ld-liquid-border);
+      backdrop-filter: blur(22px) saturate(185%) brightness(1.03);
+      -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.03);
+      box-shadow:
+        inset 0 1px 0 var(--ld-liquid-specular),
+        inset 1px 0 0 var(--ld-liquid-edge-side),
+        inset 0 -1px 0 var(--ld-liquid-refract-bottom),
+        inset 0 0 0 1px var(--ld-liquid-inner-rim),
+        var(--float-shadow);
+    }
+    html[data-ui-material="liquid-glass"] .icon-btn:hover {
+      background: var(--ld-liquid-control-hover);
+      box-shadow: inset 0 1px 0 var(--ld-liquid-inner-rim);
+    }
+    html[data-ui-material="liquid-glass"] .circle-primary {
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 100%);
+      border-color: rgba(255, 255, 255, 0.28);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.14),
+        0 6px 18px -4px var(--ld-liquid-accent-rim);
+    }
+    html[data-ui-material="liquid-glass"] .circle-complete {
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, transparent 56%);
+      border-color: rgba(255, 255, 255, 0.24);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.42),
+        0 6px 16px -4px rgba(16, 185, 129, 0.4);
+    }
+    html[data-ui-material="liquid-glass"] .circle-secondary {
+      background-color: var(--ld-liquid-control-bg);
+      background-image: linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 72%);
+      border-color: var(--ld-liquid-border);
+      box-shadow:
+        inset 0 1px 0 var(--ld-liquid-specular),
+        inset 0 -1px 0 var(--ld-liquid-refract-bottom),
+        0 3px 10px -4px rgba(15, 23, 42, 0.18);
+    }
+    html[data-ui-material="liquid-glass"] .circle-secondary:hover {
+      background-color: var(--ld-liquid-control-hover);
+      border-color: var(--ld-liquid-accent-rim);
+    }
+    /* Frosted Glass floating window */
+    html[data-ui-material="frosted-glass"],
+    html[data-ui-material="frosted-glass"] body {
+      background: var(--app-background);
+      background-image:
+        radial-gradient(circle at 18% 12%, var(--ld-frosted-ambient-primary), transparent 62%),
+        radial-gradient(circle at 84% 88%, var(--ld-frosted-ambient-secondary), transparent 64%);
+    }
+    html[data-ui-material="frosted-glass"] .shell {
+      background-color: var(--ld-frosted-floating-bg);
+      background-image: none;
+      border-color: var(--ld-frosted-border);
+      backdrop-filter: blur(32px) saturate(114%) brightness(1.015);
+      -webkit-backdrop-filter: blur(32px) saturate(114%) brightness(1.015);
+      box-shadow:
+        inset 0 0 0 1px var(--ld-frosted-inner-edge),
+        var(--float-shadow);
+    }
+    html[data-ui-material="frosted-glass"] .icon-btn:hover {
+      background: var(--ld-frosted-control-hover);
+    }
+    html[data-ui-material="frosted-glass"] .circle-primary {
+      background-image: none;
+      border-color: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.24);
+    }
+    html[data-ui-material="frosted-glass"] .circle-complete {
+      background-image: none;
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.2);
+    }
+    html[data-ui-material="frosted-glass"] .circle-secondary {
+      background-color: var(--ld-frosted-control-bg);
+      background-image: none;
+      border-color: var(--ld-frosted-border);
+      box-shadow: inset 0 0 0 1px var(--ld-frosted-inner-edge);
+    }
+    html[data-ui-material="frosted-glass"] .circle-secondary:hover {
+      background-color: var(--ld-frosted-control-hover);
+    }
+    html[data-ui-material] .time {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      filter: none;
+    }
+    html[data-ui-material="liquid-glass"] .time {
+      filter:
+        drop-shadow(0 1.25px 0 color-mix(in srgb, currentColor 52%, rgba(2, 6, 23, 0.34)))
+        drop-shadow(0 3px 4px rgba(15, 23, 42, 0.18))
+        drop-shadow(0 8px 14px color-mix(in srgb, currentColor 16%, rgba(15, 23, 42, 0.14)));
+    }
+    html.dark[data-ui-material="liquid-glass"] .time {
+      filter:
+        drop-shadow(0 1.25px 0 color-mix(in srgb, currentColor 44%, rgba(0, 0, 0, 0.84)))
+        drop-shadow(0 3px 5px rgba(0, 0, 0, 0.48))
+        drop-shadow(0 9px 16px color-mix(in srgb, currentColor 22%, rgba(0, 0, 0, 0.52)));
+    }
+    @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+      html[data-ui-material="liquid-glass"] .time {
+        background-image:
+          radial-gradient(
+            118% 64% at 28% 8%,
+            rgba(255, 255, 255, 0.62) 0%,
+            rgba(255, 255, 255, 0.22) 32%,
+            transparent 58%
+          ),
+          linear-gradient(
+            152deg,
+            rgba(255, 255, 255, 0.44) 0%,
+            rgba(255, 255, 255, 0.14) 22%,
+            transparent 44%,
+            rgba(255, 255, 255, 0.08) 84%,
+            rgba(2, 6, 23, 0.28) 100%
+          ),
+          linear-gradient(
+            180deg,
+            color-mix(in srgb, currentColor 66%, rgba(255, 255, 255, 0.34)) 0%,
+            color-mix(in srgb, currentColor 84%, rgba(255, 255, 255, 0.14)) 24%,
+            color-mix(in srgb, currentColor 78%, transparent) 52%,
+            color-mix(in srgb, currentColor 94%, rgba(2, 6, 23, 0.18)) 78%,
+            color-mix(in srgb, currentColor 100%, rgba(2, 6, 23, 0.36)) 100%
+          );
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        -webkit-text-stroke: 0;
+        padding-inline: 0.04em;
+        margin-inline: -0.04em;
+      }
+      html.dark[data-ui-material="liquid-glass"] .time {
+        background-image:
+          radial-gradient(
+            118% 66% at 28% 8%,
+            rgba(255, 255, 255, 0.72) 0%,
+            rgba(255, 255, 255, 0.26) 30%,
+            transparent 56%
+          ),
+          linear-gradient(
+            152deg,
+            rgba(255, 255, 255, 0.5) 0%,
+            rgba(255, 255, 255, 0.16) 22%,
+            transparent 44%,
+            rgba(255, 255, 255, 0.12) 84%,
+            rgba(0, 0, 0, 0.34) 100%
+          ),
+          linear-gradient(
+            180deg,
+            color-mix(in srgb, #ffffff 54%, currentColor 46%) 0%,
+            color-mix(in srgb, #ffffff 22%, currentColor 78%) 22%,
+            color-mix(in srgb, currentColor 82%, transparent) 52%,
+            color-mix(in srgb, currentColor 90%, rgba(0, 0, 0, 0.28)) 78%,
+            color-mix(in srgb, currentColor 54%, rgba(0, 0, 0, 0.56)) 100%
+          );
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        -webkit-text-stroke: 0;
+      }
+    }
+    html[data-ui-material="frosted-glass"] .time {
+      -webkit-text-fill-color: currentColor;
+      -webkit-text-stroke: 0;
+      text-shadow:
+        0 1px 1px rgba(15, 23, 42, 0.09),
+        0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+    html.dark[data-ui-material="frosted-glass"] .time {
+      text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.44),
+        0 3px 10px rgba(0, 0, 0, 0.28);
+    }
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      html[data-ui-material="liquid-glass"] .shell,
+      html[data-ui-material="frosted-glass"] .shell {
+        background-color: var(--surface-card);
+      }
     }
   `;
   doc.head.appendChild(style);

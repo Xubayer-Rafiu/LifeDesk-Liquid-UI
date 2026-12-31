@@ -179,12 +179,12 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           {totalByCurrency.map(([cur, total]) => (
             <section
               key={cur}
-              className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] px-4 py-3"
+              className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] px-4 py-3"
             >
               <p className="text-[11px] text-[var(--text-secondary)]">
                 Total Included ({cur})
               </p>
-              <p className="font-mono tabular-nums text-lg font-bold text-[var(--text-primary)]">
+              <p className="ld-glass-num ld-glass-num-sm font-mono tabular-nums text-lg font-bold text-[var(--text-primary)]">
                 {formatMoney(total, cur, useBangladeshiGrouping)}
               </p>
             </section>
@@ -193,7 +193,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       )}
 
       {accounts.length === 0 ? (
-        <section className="rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center space-y-2">
+        <section className="ld-frosted-surface rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center space-y-2">
           <Wallet className="h-8 w-8 mx-auto text-[var(--text-secondary)]" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             No financial accounts yet
@@ -220,7 +220,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             return (
               <section
                 key={acc.id}
-                className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 flex flex-col justify-between gap-4"
+                className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 flex flex-col justify-between gap-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -259,7 +259,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 </div>
 
                 <div>
-                  <p className="font-mono tabular-nums text-2xl font-bold text-[var(--text-primary)]">
+                  <p className="ld-glass-num ld-glass-num-md font-mono tabular-nums text-2xl font-bold text-[var(--text-primary)]">
                     {formatMoney(bal, acc.currency, useBangladeshiGrouping)}
                   </p>
                   <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -664,7 +664,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
       </div>
 
       {/* Overall Monthly Limit Card */}
-      <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3">
+      <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -707,14 +707,14 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
           renderProgress(totalSpent, overallBudget.limitAmount, overallBudget.alertThresholdPercent)
         ) : (
           <p className="text-xs text-[var(--text-secondary)]">
-            Total spent this month: <span className="font-mono font-semibold text-[var(--text-primary)]">{fmt(totalSpent)}</span> (no monthly limit set yet).
+            Total spent this month: <span className="ld-glass-num ld-glass-num-sm font-mono font-semibold text-[var(--text-primary)]">{fmt(totalSpent)}</span> (no monthly limit set yet).
           </p>
         )}
       </section>
 
       {/* Category Budgets */}
       {categoryBudgets.length === 0 ? (
-        <section className="rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-8 text-center text-xs text-[var(--text-secondary)]">
+        <section className="ld-frosted-surface rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-8 text-center text-xs text-[var(--text-secondary)]">
           No category budgets set for {formatMonthLabel(monthKey)}. Click &ldquo;Set Budget&rdquo; to track specific spending categories.
         </section>
       ) : (
@@ -725,7 +725,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
             return (
               <section
                 key={b.id}
-                className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3"
+                className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -984,7 +984,7 @@ export const SavingsGoalsView: React.FC<SavingsGoalsViewProps> = ({
       </div>
 
       {goals.length === 0 ? (
-        <section className="rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center space-y-2">
+        <section className="ld-frosted-surface rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center space-y-2">
           <PiggyBank className="h-8 w-8 mx-auto text-[var(--text-secondary)]" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             No savings goals yet
@@ -1002,7 +1002,7 @@ export const SavingsGoalsView: React.FC<SavingsGoalsViewProps> = ({
             return (
               <section
                 key={g.id}
-                className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3"
+                className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -1034,7 +1034,7 @@ export const SavingsGoalsView: React.FC<SavingsGoalsViewProps> = ({
 
                 <div className="space-y-1.5">
                   <div className="flex items-baseline justify-between text-xs">
-                    <span className="font-mono tabular-nums font-bold text-[var(--text-primary)]">
+                    <span className="ld-glass-num ld-glass-num-sm font-mono tabular-nums font-bold text-[var(--text-primary)]">
                       {fmt(g.currentAmount)}{' '}
                       <span className="font-normal text-[var(--text-secondary)]">/ {fmt(g.targetAmount)}</span>
                     </span>
@@ -1451,7 +1451,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
 
       {/* Upcoming Occurrences */}
       {upcoming.length > 0 && (
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2.5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2.5">
           <h3 className="text-xs font-semibold text-[var(--text-primary)]">
             Upcoming & Recent Occurrences
           </h3>
@@ -1508,7 +1508,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
 
       {/* Rules List */}
       {rules.length === 0 ? (
-        <section className="rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center space-y-2">
+        <section className="ld-frosted-surface rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center space-y-2">
           <Repeat className="h-8 w-8 mx-auto text-[var(--text-secondary)]" />
           <p className="text-sm font-medium text-[var(--text-primary)]">
             No recurring bills or income scheduled
@@ -1518,7 +1518,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
           </p>
         </section>
       ) : (
-        <div className="divide-y divide-[var(--border-muted)] rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)]">
+        <div className="ld-frosted-surface divide-y divide-[var(--border-muted)] rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)]">
           {rules.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
               <div className="min-w-0">
@@ -1592,7 +1592,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--surface-elevated)] p-1">
+          <div className="ld-frosted-segmented grid grid-cols-2 gap-1 rounded-lg border border-transparent bg-[var(--surface-elevated)] p-1">
             {(['expense', 'income'] as const).map((t) => (
               <button
                 key={t}
@@ -1607,7 +1607,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
                 }}
                 className={`rounded-md py-1.5 text-xs font-medium capitalize cursor-pointer ${
                   type === t
-                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
+                    ? 'ld-frosted-thumb bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
@@ -1899,7 +1899,7 @@ export const FinancialCalendarView: React.FC<FinancialCalendarViewProps> = ({
         </div>
       </div>
 
-      <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3 sm:p-4">
+      <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3 sm:p-4">
         <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[var(--text-secondary)] pb-2">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
             <div key={d}>{d}</div>

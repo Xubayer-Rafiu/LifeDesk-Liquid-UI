@@ -2,14 +2,13 @@ import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Moon, Sun } from 'lucide-react';
 import { ThemeMode } from '../../types';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { BUTTON_TAP } from '../../lib/motion';
 
 interface ThemeSegmentedSwitchProps {
   value: ThemeMode;
   isDarkActive?: boolean;
   onChange: (next: ThemeMode) => void;
   collapsed?: boolean;
-  layoutId?: string;
 }
 
 const OPTIONS: { id: 'light' | 'dark'; label: string; icon: React.ReactNode }[] = [
@@ -26,7 +25,6 @@ export const ThemeSegmentedSwitch: React.FC<ThemeSegmentedSwitchProps> = ({
   isDarkActive = false,
   onChange,
   collapsed = false,
-  layoutId = 'ld-sidebar-theme-pill',
 }) => {
   const prefersReduced = useReducedMotion();
   const effectiveMode: 'light' | 'dark' =
@@ -72,10 +70,9 @@ export const ThemeSegmentedSwitch: React.FC<ThemeSegmentedSwitchProps> = ({
             }`}
           >
             {active && (
-              <motion.span
-                layoutId={layoutId}
-                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm"
+              <span
+                className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm transition-opacity duration-150"
+                aria-hidden="true"
               />
             )}
             <span className="shrink-0">{opt.icon}</span>

@@ -89,6 +89,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "LifeDesk",
+      "installerIcon": "public/favicon.ico",
+      "uninstallerIcon": "public/favicon.ico",
+      "installerHeaderIcon": "public/favicon.ico",
       "artifactName": "LifeDesk-Setup-${version}.${ext}"
     },
     "portable": {

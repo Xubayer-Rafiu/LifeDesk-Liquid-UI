@@ -67,7 +67,7 @@ const DEFAULT_SELECTION: BackupSelection = {
   settings: false,
 };
 
-export const BackupPanel: React.FC<BackupPanelProps> = ({
+export const BackupPanel: React.FC<BackupPanelProps> = React.memo(({
   settings,
   notes,
   events,
@@ -107,7 +107,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   };
 
   useEffect(() => {
-    void refreshMeta();
+    const timer = window.setTimeout(() => {
+      void refreshMeta();
+    }, 200);
+    return () => window.clearTimeout(timer);
   }, [notes.length, events.length]);
 
   const formatBytes = (bytes: number) => {
@@ -743,4 +746,4 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       </MotionModal>
     </section>
   );
-};
+});

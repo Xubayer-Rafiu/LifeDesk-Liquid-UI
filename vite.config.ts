@@ -20,7 +20,7 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'assets/aistudio/Nwe_Logo_43f984c6.png',
+          'icons/icon-128x128.png',
         ],
         manifest: {
           id: '/',
@@ -99,6 +99,7 @@ export default defineConfig(() => {
             '**/icons/lifedesk-logo-source.png',
             '**/icons/apple-touch-icon.png',
             '**/icons/favicon-*.png',
+            '**/assets/aistudio/Nwe_Logo_43f984c6.png',
           ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,

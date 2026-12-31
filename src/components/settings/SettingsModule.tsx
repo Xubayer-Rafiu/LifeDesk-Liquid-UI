@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
@@ -41,6 +41,8 @@ import {
 } from '../../types';
 import { NearbyProgressEvent } from '../../lib/nearbySync';
 import { getSupportedTimezones } from '../../lib/datetime';
+
+const SUPPORTED_TIMEZONES = getSupportedTimezones();
 import {
   BUILTIN_SOUNDS,
   playCountdownBeep,
@@ -61,7 +63,6 @@ import { usePWAUpdate } from '../../hooks/usePWAUpdate';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
-import { SPRING_CONTROL } from '../../lib/motion';
 import { BackupPanel } from '../backup/BackupPanel';
 import { IntegrationsPanel } from '../integrations/IntegrationsPanel';
 import { NearbySyncPanel } from '../sync/NearbySyncPanel';
@@ -194,6 +195,32 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
   const pwaUpdate = usePWAUpdate();
   const vibrationSupported = isVibrationSupported();
   const wakeLockSupported = isWakeLockSupported();
+  // Hydrate far-below-fold heavy panels in chained frame-yielding stages after
+  // the 160ms route enter animation settles so Settings opening stays smooth.
+  const [mountStage, setMountStage] = useState<0 | 1 | 2 | 3>(0);
+  const [tzListExpanded, setTzListExpanded] = useState(false);
+
+  useEffect(() => {
+    if (mountStage >= 3) return;
+    let rafId: number | null = null;
+    let timerId: number | null = null;
+    const advance = () => {
+      startTransition(() =>
+        setMountStage((prev) => (prev < 3 ? ((prev + 1) as 0 | 1 | 2 | 3) : prev))
+      );
+    };
+    if (mountStage === 0) {
+      timerId = window.setTimeout(() => {
+        rafId = window.requestAnimationFrame(advance);
+      }, 180);
+    } else {
+      rafId = window.requestAnimationFrame(advance);
+    }
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [mountStage]);
 
   useEffect(() => {
     return () => {
@@ -419,10 +446,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                     }`}
                   >
                     {active && (
-                      <motion.span
-                        layoutId="settings-theme-pill"
-                        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                        className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)]"
+                      <span
+                        className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)] transition-opacity duration-150"
                         aria-hidden="true"
                       />
                     )}
@@ -499,6 +524,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                       backgroundImage:
                         opt.id === 'default'
                           ? undefined
+                          : opt.id === 'frosted-glass'
+                          ? 'radial-gradient(85% 75% at 18% 22%, var(--ld-frosted-ambient-primary) 0%, transparent 72%), radial-gradient(80% 72% at 84% 78%, var(--ld-frosted-ambient-secondary) 0%, transparent 72%)'
                           : 'radial-gradient(circle at 20% 25%, var(--ld-ambient-primary) 0%, transparent 65%), radial-gradient(circle at 82% 78%, var(--ld-ambient-secondary) 0%, transparent 65%)',
                     }}
                   >
@@ -510,14 +537,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                           ? {
                               backgroundColor: 'var(--ld-liquid-sidebar-bg)',
                               backgroundImage:
-                                'linear-gradient(155deg, var(--ld-liquid-sheen-top) 0%, transparent 65%, var(--ld-liquid-tint-soft) 100%)',
+                                'radial-gradient(120% 60% at 20% 0%, var(--ld-liquid-caustic) 0%, transparent 62%), linear-gradient(155deg, var(--ld-liquid-sheen-top) 0%, transparent 65%, var(--ld-liquid-tint-soft) 100%)',
                               borderColor: 'var(--ld-liquid-border)',
-                              boxShadow: 'inset 0 1px 0 var(--ld-liquid-specular)',
+                              boxShadow:
+                                'inset 0 1px 0 var(--ld-liquid-specular), inset 0 0 0 1px var(--ld-liquid-inner-rim)',
                             }
                           : opt.id === 'frosted-glass'
                           ? {
                               backgroundColor: 'var(--ld-frosted-sidebar-bg)',
                               borderColor: 'var(--ld-frosted-border)',
+                              boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
                             }
                           : {
                               backgroundColor: 'var(--sidebar-background)',
@@ -547,14 +576,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                           ? {
                               backgroundColor: 'var(--ld-liquid-topbar-bg)',
                               backgroundImage:
-                                'linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 80%)',
+                                'radial-gradient(80% 130% at 15% 0%, var(--ld-liquid-caustic) 0%, transparent 65%), linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 80%)',
                               borderColor: 'var(--ld-liquid-border)',
-                              boxShadow: 'inset 0 1px 0 var(--ld-liquid-specular)',
+                              boxShadow:
+                                'inset 0 1px 0 var(--ld-liquid-specular), inset 0 -1px 0 var(--ld-liquid-refract-bottom)',
                             }
                           : opt.id === 'frosted-glass'
                           ? {
                               backgroundColor: 'var(--ld-frosted-topbar-bg)',
                               borderColor: 'var(--ld-frosted-border)',
+                              boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
                             }
                           : {
                               backgroundColor: 'var(--topbar-background)',
@@ -580,6 +611,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                           ? {
                               backgroundColor: 'var(--ld-frosted-card-bg)',
                               borderColor: 'var(--ld-frosted-border)',
+                              boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
                             }
                           : {
                               backgroundColor: 'var(--surface-card)',
@@ -637,21 +669,26 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             </p>
           </div>
 
-          <ThemePalettePanel
-            themeMode={settings.theme}
-            isDarkActive={isDarkActive}
-            customPalettes={settings.customPalettes}
-            themeCustomization={settings.themeCustomization}
-            onUpdateTheme={(customPalettes, themeCustomization) =>
-              onUpdateSettings({ customPalettes, themeCustomization })
-            }
-            onSwitchThemeMode={(theme) => onUpdateSettings({ theme })}
-            onStatus={showStatus}
-          />
+          {mountStage >= 1 ? (
+            <ThemePalettePanel
+              themeMode={settings.theme}
+              isDarkActive={isDarkActive}
+              customPalettes={settings.customPalettes}
+              themeCustomization={settings.themeCustomization}
+              onUpdateTheme={(customPalettes, themeCustomization) =>
+                onUpdateSettings({ customPalettes, themeCustomization })
+              }
+              onSwitchThemeMode={(theme) => onUpdateSettings({ theme })}
+              onStatus={showStatus}
+            />
+          ) : (
+            <div className="h-[180px] rounded-xl border border-[var(--border-muted)]/60 bg-[var(--app-background)]/40" aria-hidden="true" />
+          )}
         </section>
 
         {/* Background Appearance */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
+        {mountStage >= 2 && (
+        <section className="ld-frosted-surface ld-perf-section rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
           <div className="space-y-0.5">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
               Background Appearance
@@ -671,10 +708,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             onStatus={showStatus}
           />
         </section>
+        )}
       </div>
 
+      {mountStage >= 3 && (
+      <>
       {/* Group 3: Workspace & Preferences */}
-      <div className="space-y-4">
+      <div className="ld-perf-section space-y-4">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
           Workspace &amp; Editor
         </p>
@@ -747,14 +787,21 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               </label>
               <select
                 value={settings.timezone}
+                onFocus={() => setTzListExpanded(true)}
+                onMouseDown={() => setTzListExpanded(true)}
+                onKeyDown={() => setTzListExpanded(true)}
                 onChange={(e) => onUpdateSettings({ timezone: e.target.value })}
                 className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
               >
-                {getSupportedTimezones().map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
+                {tzListExpanded ? (
+                  SUPPORTED_TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))
+                ) : (
+                  <option value={settings.timezone}>{settings.timezone}</option>
+                )}
               </select>
             </div>
 
@@ -888,7 +935,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
       </div>
 
       {/* Group 4: Notifications & Sound */}
-      <div className="space-y-4">
+      <div className="ld-perf-section space-y-4">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
           Notifications &amp; Audio
         </p>
@@ -1237,7 +1284,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
       </div>
 
       {/* Group 5: Sync & Backup */}
-      <div className="space-y-4">
+      <div className="ld-perf-section space-y-4">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
           Sync &amp; Backup
         </p>
@@ -1301,7 +1348,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
       </div>
 
       {/* Group 6: App & Data */}
-      <div className="space-y-4">
+      <div className="ld-perf-section space-y-4">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
           App &amp; Data
         </p>
@@ -1406,6 +1453,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
       >
         v1.1
       </footer>
+      </>
+      )}
 
       <ConfirmDialog
         open={confirmClearAll}

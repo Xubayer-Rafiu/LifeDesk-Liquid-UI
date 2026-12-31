@@ -53,8 +53,8 @@ import {
   getLiveTimerRemaining,
 } from './TimerWidgets';
 import { PreStartState } from '../../hooks/usePreStartCountdown';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { BUTTON_TAP, EASE_APPLE, SPRING_CONTROL, SPRING_LAYOUT, SPRING_SNAPPY, VIEW_TRANSITION } from '../../lib/motion';
+import { motion, useReducedMotion } from 'motion/react';
+import { BUTTON_TAP, EASE_APPLE, SPRING_CONTROL, SPRING_SNAPPY } from '../../lib/motion';
 import {
   formatFloatingCentis,
   formatFloatingHMS,
@@ -236,7 +236,7 @@ const LiveClockDigits: React.FC<LiveClockDigitsProps> = ({
   if (zen) {
     return (
       <>
-        <div className="flex flex-wrap items-baseline justify-center gap-2 sm:gap-3.5 tabular-nums text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+        <div className="ld-clock-digits ld-glass-num-lg flex flex-wrap items-baseline justify-center gap-2 sm:gap-3.5 tabular-nums text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
           <span
             className="text-[clamp(4rem,15vw,11rem)] font-bold leading-none tracking-[-0.04em]"
             style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -250,7 +250,7 @@ const LiveClockDigits: React.FC<LiveClockDigitsProps> = ({
             :{timeParts.seconds}
           </span>
           {timeParts.period && (
-            <span className="inline-flex min-w-[3.1em] items-center justify-center rounded-md border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] px-3 py-1 text-sm sm:text-lg font-semibold tracking-wider text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+            <span className="ld-clock-badge inline-flex min-w-[3.1em] items-center justify-center rounded-md border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] px-3 py-1 text-sm sm:text-lg font-semibold tracking-wider text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
               {timeParts.period}
             </span>
           )}
@@ -268,7 +268,7 @@ const LiveClockDigits: React.FC<LiveClockDigitsProps> = ({
       <p className="text-xs font-medium text-[var(--dn-subtle)] dark:text-[var(--accent-secondary)] dark:opacity-80 tracking-wider uppercase">
         {timezone} · {tzOffset}
       </p>
-      <div className="mt-4 flex flex-wrap items-baseline justify-center gap-2 sm:gap-3 tabular-nums text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+      <div className="ld-clock-digits ld-glass-num-lg mt-4 flex flex-wrap items-baseline justify-center gap-2 sm:gap-3 tabular-nums text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
         <span
           className="text-[clamp(3.25rem,11vw,7.5rem)] font-bold leading-none tracking-[-0.04em]"
           style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -282,7 +282,7 @@ const LiveClockDigits: React.FC<LiveClockDigitsProps> = ({
           :{timeParts.seconds}
         </span>
         {timeParts.period && (
-          <span className="inline-flex min-w-[3.1em] items-center justify-center rounded-md border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] px-2.5 py-1 text-xs sm:text-sm font-semibold tracking-wider text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+          <span className="ld-clock-badge inline-flex min-w-[3.1em] items-center justify-center rounded-md border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] px-2.5 py-1 text-xs sm:text-sm font-semibold tracking-wider text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
             {timeParts.period}
           </span>
         )}
@@ -344,7 +344,7 @@ const LiveStopwatchDigits: React.FC<LiveStopwatchDigitsProps> = ({
 
   if (variant === 'zen') {
     return (
-      <div className="tabular-nums text-[clamp(3.75rem,14vw,9.5rem)] font-bold leading-none tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+      <div className="ld-clock-digits ld-glass-num-lg tabular-nums text-[clamp(3.75rem,14vw,9.5rem)] font-bold leading-none tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
         {formatted}
       </div>
     );
@@ -355,7 +355,7 @@ const LiveStopwatchDigits: React.FC<LiveStopwatchDigitsProps> = ({
   const msPart = dotIdx >= 0 ? formatted.slice(dotIdx) : '';
 
   return (
-    <div className="mt-5 flex items-baseline justify-center tabular-nums leading-none tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+    <div className="ld-clock-digits ld-glass-num-lg mt-5 flex items-baseline justify-center tabular-nums leading-none tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
       <span className="text-[clamp(3.2rem,10vw,6.2rem)] font-bold">
         {mainPart}
       </span>
@@ -1335,7 +1335,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                   strokeDashoffset={zenCircumference * (1 - zenProgress)}
                 />
               </svg>
-              <span className="absolute tabular-nums text-5xl sm:text-6xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+              <span className="ld-clock-digits ld-glass-num-lg absolute tabular-nums text-5xl sm:text-6xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
                 {formatDuration(zenLiveRem)}
               </span>
             </div>
@@ -1388,7 +1388,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
     <div className="dark-night-clock mx-auto w-full max-w-6xl p-4 sm:p-7 space-y-6">
       {/* Sub-navigation bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--dn-border)] pb-4">
-        <div className="flex max-w-full items-center gap-1 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-1 overflow-x-auto">
+        <div className="ld-liquid-segmented ld-frosted-segmented flex max-w-full items-center gap-1 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-1 overflow-x-auto">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -1403,10 +1403,8 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 }`}
               >
                 {isActive && (
-                  <motion.span
-                    layoutId={prefersReduced ? undefined : 'clock-tab-pill'}
-                    transition={SPRING_CONTROL}
-                    className="absolute inset-0 rounded-lg bg-[var(--dn-accent)] dn-glow-pink"
+                  <span
+                    className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--dn-accent)] dn-glow-pink transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
@@ -1442,7 +1440,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
             <div
               role="radiogroup"
               aria-label="Clock time format"
-              className="inline-flex rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-0.5"
+              className="ld-liquid-segmented ld-frosted-segmented inline-flex rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-0.5"
             >
               {(['12h', '24h'] as const).map((fmt) => {
                 const isSelected = settings.timeFormat === fmt;
@@ -1460,10 +1458,8 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     }`}
                   >
                     {isSelected && (
-                      <motion.span
-                        layoutId={prefersReduced ? undefined : 'clock-fmt-pill'}
-                        transition={SPRING_CONTROL}
-                        className="absolute inset-0 rounded-md bg-[var(--dn-data)]"
+                      <span
+                        className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--dn-data)] transition-opacity duration-150"
                         aria-hidden="true"
                       />
                     )}
@@ -1507,17 +1503,15 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
         </div>
       )}
 
-      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
-          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-          transition={VIEW_TRANSITION}
+          transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
         >
       {/* LIVE DIGITAL CLOCK TAB */}
       {activeTab === 'clock' && (
-        <div className="dn-glass-card rounded-2xl px-6 py-20 sm:py-28 text-center">
+        <div className="dn-glass-card ld-clock-well rounded-2xl px-6 py-20 sm:py-28 text-center">
           <LiveClockDigits
             timeFormat={settings.timeFormat}
             timezone={settings.timezone}
@@ -1670,7 +1664,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`tabular-nums text-2xl font-bold tracking-tight ${
+                              className={`ld-clock-digits ld-glass-num-md tabular-nums text-2xl font-bold tracking-tight ${
                                 alarm.enabled
                                   ? 'text-[var(--dn-text)] dark:text-[var(--accent-secondary)]'
                                   : 'text-[var(--dn-subtle)] dark:text-[var(--accent-secondary)] dark:opacity-50'
@@ -1790,7 +1784,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
 
           {/* Main Stopwatch Display */}
           <div
-            className={`dn-glass-card rounded-2xl px-6 py-12 sm:py-16 text-center transition-colors ${
+            className={`dn-glass-card ld-clock-well rounded-2xl px-6 py-12 sm:py-16 text-center transition-colors ${
               swPreStartState.active ? 'border-[var(--dn-accent-border)] bg-[var(--dn-accent-soft)]' : ''
             }`}
           >
@@ -1831,7 +1825,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                       }
                     />
                   </svg>
-                  <span className="absolute tabular-nums text-7xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+                  <span className="ld-clock-digits ld-glass-num-lg absolute tabular-nums text-7xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
                     {swPreStartState.remainingSeconds}
                   </span>
                 </div>
@@ -2084,7 +2078,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
 
             <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-5 items-center">
               {/* Left: wheel-safe & click-to-type drum picker */}
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] px-3 py-2">
+              <div className="ld-inner-tile flex flex-col items-center justify-center rounded-2xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] px-3 py-2">
                 <div className="flex items-center justify-center gap-1">
                   <TimeDrumPicker
                     value={quickTimerH}
@@ -2331,10 +2325,8 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                         }`}
                       >
                         {timerViewMode === 'selected' && (
-                          <motion.span
-                            layoutId={prefersReduced ? undefined : 'clock-timer-view-pill'}
-                            transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                            className="absolute inset-0 rounded-lg bg-[var(--dn-data)]"
+                          <span
+                            className="absolute inset-0 rounded-lg bg-[var(--dn-data)] transition-opacity duration-150"
                             aria-hidden="true"
                           />
                         )}
@@ -2353,10 +2345,8 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                         }`}
                       >
                         {timerViewMode === 'all' && (
-                          <motion.span
-                            layoutId={prefersReduced ? undefined : 'clock-timer-view-pill'}
-                            transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                            className="absolute inset-0 rounded-lg bg-[var(--dn-data)]"
+                          <span
+                            className="absolute inset-0 rounded-lg bg-[var(--dn-data)] transition-opacity duration-150"
                             aria-hidden="true"
                           />
                         )}
@@ -2388,28 +2378,19 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                           : 'border-[var(--dn-warn-border)] bg-[var(--dn-warn-soft)] text-[var(--dn-warn-text)] hover:opacity-90'
                       }`}
                     >
-                      <AnimatePresence mode="popLayout" initial={false}>
-                        <motion.span
-                          key={isResumeAllMode ? 'resume-all' : 'pause-all'}
-                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.97 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
-                          transition={prefersReduced ? { duration: 0 } : { duration: 0.14, ease: EASE_APPLE }}
-                          className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                        >
-                          {isResumeAllMode ? (
-                            <>
-                              <Play className="h-3.5 w-3.5 shrink-0" />
-                              <span>Resume All</span>
-                            </>
-                          ) : (
-                            <>
-                              <Pause className="h-3.5 w-3.5 shrink-0" />
-                              <span>Pause All</span>
-                            </>
-                          )}
-                        </motion.span>
-                      </AnimatePresence>
+                      <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        {isResumeAllMode ? (
+                          <>
+                            <Play className="h-3.5 w-3.5 shrink-0" />
+                            <span>Resume All</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="h-3.5 w-3.5 shrink-0" />
+                            <span>Pause All</span>
+                          </>
+                        )}
+                      </span>
                     </button>
 
                     <button
@@ -2433,19 +2414,13 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                   </div>
                 </div>
 
-                <motion.div
-                  layout={prefersReduced ? false : 'size'}
-                  transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-                  className="relative"
-                >
-                  <AnimatePresence mode="popLayout" initial={false}>
+                <div className="relative">
                     {timerViewMode === 'selected' ? (
                       <motion.div
                         key="clock-timers-selected"
-                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                        initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+                        transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
                         className="w-full grid grid-cols-1 gap-6 lg:grid-cols-12"
                       >
                         {selectedTimer && (
@@ -2500,10 +2475,9 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     ) : (
                       <motion.div
                         key="clock-timers-all"
-                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                        initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+                        transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
                         className="w-full grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
                       >
                         {timers.map((t) => (
@@ -2533,15 +2507,13 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                         ))}
                       </motion.div>
                     )}
-                  </AnimatePresence>
-                </motion.div>
+                </div>
               </div>
             );
           })()}
         </div>
       )}
         </motion.div>
-      </AnimatePresence>
 
       {/* ALARM MODAL — Horizontal Desktop Layout with Scrolling Drum Picker */}
       {showAlarmModal && (() => {
@@ -2667,7 +2639,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 </div>
 
                 {/* Repeat Days */}
-                <div className="rounded-2xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-3.5 space-y-2.5">
+                <div className="ld-inner-tile rounded-2xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[var(--dn-text-strong)]">
                       Repeat

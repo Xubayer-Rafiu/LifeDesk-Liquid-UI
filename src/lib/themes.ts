@@ -395,23 +395,34 @@ export function buildThemeTokenMap(
   const dnWarn = isDark ? p.warningColor : ensureReadableText(p.warningColor, p.surfaceCard, false);
 
   // Adaptive glass tokens derived from the active custom palette (no hardcoded overrides)
-  const liquidSidebarBase = mixHex(p.sidebarBackground, p.accentPrimary, isDark ? 0.075 : 0.032);
-  const liquidTopbarBase = mixHex(p.topbarBackground, p.accentPrimary, isDark ? 0.065 : 0.028);
-  const liquidPopoverBase = mixHex(p.surfaceCard, p.accentPrimary, isDark ? 0.06 : 0.022);
-  const liquidModalBase = mixHex(p.surfaceCard, p.appBackground, isDark ? 0.12 : 0.05);
-  const liquidFloatingBase = mixHex(surfaceElevated, p.accentPrimary, isDark ? 0.085 : 0.038);
-  const liquidControlBase = mixHex(surfaceElevated, p.surfaceCard, 0.48);
+  const liquidSidebarBase = mixHex(p.sidebarBackground, p.accentPrimary, isDark ? 0.08 : 0.036);
+  const liquidTopbarBase = mixHex(p.topbarBackground, p.accentPrimary, isDark ? 0.07 : 0.03);
+  const liquidPopoverBase = mixHex(p.surfaceCard, p.accentPrimary, isDark ? 0.065 : 0.025);
+  const liquidModalBase = mixHex(p.surfaceCard, p.appBackground, isDark ? 0.14 : 0.06);
+  const liquidFloatingBase = mixHex(surfaceElevated, p.accentPrimary, isDark ? 0.095 : 0.045);
+  const liquidControlBase = mixHex(surfaceElevated, p.surfaceCard, 0.52);
+  const liquidCardBase = mixHex(p.surfaceCard, p.accentPrimary, isDark ? 0.045 : 0.018);
   const liquidBorderBase = isDark
-    ? mixHex(p.borderMuted, '#FFFFFF', 0.28)
-    : mixHex(p.borderMuted, '#FFFFFF', 0.56);
+    ? mixHex(p.borderMuted, '#FFFFFF', 0.34)
+    : mixHex(p.borderMuted, '#FFFFFF', 0.66);
 
-  const frostedSidebarBase = mixHex(p.sidebarBackground, p.appBackground, isDark ? 0.18 : 0.16);
-  const frostedTopbarBase = mixHex(p.topbarBackground, p.appBackground, isDark ? 0.14 : 0.12);
-  const frostedCardBase = mixHex(p.surfaceCard, p.appBackground, isDark ? 0.14 : 0.08);
-  const frostedFloatingBase = mixHex(surfaceElevated, p.surfaceCard, isDark ? 0.28 : 0.34);
+  const frostedSidebarBase = mixHex(
+    mixHex(p.sidebarBackground, p.appBackground, isDark ? 0.24 : 0.24),
+    p.accentPrimary,
+    isDark ? 0.022 : 0.018
+  );
+  const frostedTopbarBase = mixHex(
+    mixHex(p.topbarBackground, p.appBackground, isDark ? 0.2 : 0.2),
+    p.accentPrimary,
+    isDark ? 0.022 : 0.018
+  );
+  const frostedCardBase = mixHex(p.surfaceCard, p.appBackground, isDark ? 0.18 : 0.14);
+  const frostedPopoverBase = mixHex(p.surfaceCard, p.appBackground, isDark ? 0.12 : 0.09);
+  const frostedFloatingBase = mixHex(surfaceElevated, p.appBackground, isDark ? 0.22 : 0.2);
+  const frostedControlBase = mixHex(surfaceElevated, p.surfaceCard, isDark ? 0.42 : 0.46);
   const frostedBorderBase = isDark
-    ? mixHex(p.borderMuted, '#FFFFFF', 0.14)
-    : mixHex(p.borderMuted, '#FFFFFF', 0.24);
+    ? mixHex(p.borderMuted, '#FFFFFF', 0.11)
+    : mixHex(p.borderMuted, '#FFFFFF', 0.2);
 
   return {
     '--app-background': p.appBackground,
@@ -511,35 +522,50 @@ export function buildThemeTokenMap(
     '--dn-glow-accent': `0 4px 16px -2px ${hexToRgba(p.accentPrimary, isDark ? 0.34 : 0.3)}`,
     '--dn-glow-data': `0 4px 14px -2px ${hexToRgba(dnData, isDark ? 0.24 : 0.25)}`,
     // Adaptive UI Material tokens (used only when data-ui-material is liquid-glass or frosted-glass)
-    '--ld-liquid-sidebar-bg': hexToRgba(liquidSidebarBase, isDark ? 0.64 : 0.68),
-    '--ld-liquid-topbar-bg': hexToRgba(liquidTopbarBase, isDark ? 0.62 : 0.66),
-    '--ld-liquid-nav-mobile-bg': hexToRgba(liquidTopbarBase, isDark ? 0.72 : 0.76),
-    '--ld-liquid-popover-bg': hexToRgba(liquidPopoverBase, isDark ? 0.74 : 0.78),
-    '--ld-liquid-modal-bg': hexToRgba(liquidModalBase, isDark ? 0.8 : 0.85),
-    '--ld-liquid-floating-bg': hexToRgba(liquidFloatingBase, isDark ? 0.66 : 0.7),
-    '--ld-liquid-control-bg': hexToRgba(liquidControlBase, isDark ? 0.5 : 0.62),
-    '--ld-liquid-control-hover': hexToRgba(surfaceHover, isDark ? 0.68 : 0.78),
-    '--ld-liquid-border': hexToRgba(liquidBorderBase, isDark ? 0.42 : 0.72),
-    '--ld-liquid-inner-rim': isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.34)',
-    '--ld-liquid-refract-bottom': isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(255, 255, 255, 0.44)',
-    '--ld-liquid-accent-rim': hexToRgba(p.accentPrimary, isDark ? 0.4 : 0.32),
-    '--ld-liquid-tint-soft': hexToRgba(p.accentPrimary, isDark ? 0.11 : 0.065),
-    '--ld-liquid-tint-secondary': hexToRgba(p.accentSecondary, isDark ? 0.09 : 0.05),
-    '--ld-liquid-specular': isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.92)',
-    '--ld-liquid-sheen-top': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.34)',
-    '--ld-liquid-sheen-mid': isDark ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.08)',
-    '--ld-frosted-sidebar-bg': hexToRgba(frostedSidebarBase, isDark ? 0.74 : 0.78),
-    '--ld-frosted-topbar-bg': hexToRgba(frostedTopbarBase, isDark ? 0.72 : 0.76),
-    '--ld-frosted-nav-mobile-bg': hexToRgba(frostedTopbarBase, isDark ? 0.8 : 0.82),
-    '--ld-frosted-card-bg': hexToRgba(frostedCardBase, isDark ? 0.74 : 0.78),
-    '--ld-frosted-card-alt-bg': hexToRgba(edSurfaceAlt, isDark ? 0.68 : 0.72),
-    '--ld-frosted-popover-bg': hexToRgba(frostedCardBase, isDark ? 0.82 : 0.86),
-    '--ld-frosted-modal-bg': hexToRgba(frostedCardBase, isDark ? 0.85 : 0.88),
-    '--ld-frosted-floating-bg': hexToRgba(frostedFloatingBase, isDark ? 0.74 : 0.78),
-    '--ld-frosted-control-bg': hexToRgba(surfaceElevated, isDark ? 0.64 : 0.72),
-    '--ld-frosted-border': hexToRgba(frostedBorderBase, isDark ? 0.5 : 0.72),
-    '--ld-frosted-inner-edge': isDark ? 'rgba(255, 255, 255, 0.055)' : 'rgba(255, 255, 255, 0.42)',
-    '--ld-frosted-veil': isDark ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.06)',
+    '--ld-liquid-sidebar-bg': hexToRgba(liquidSidebarBase, isDark ? 0.54 : 0.52),
+    '--ld-liquid-topbar-bg': hexToRgba(liquidTopbarBase, isDark ? 0.5 : 0.48),
+    '--ld-liquid-nav-mobile-bg': hexToRgba(liquidTopbarBase, isDark ? 0.62 : 0.6),
+    '--ld-liquid-card-bg': hexToRgba(liquidCardBase, isDark ? 0.56 : 0.62),
+    '--ld-liquid-card-alt-bg': hexToRgba(edSurfaceAlt, isDark ? 0.42 : 0.48),
+    '--ld-liquid-popover-bg': hexToRgba(liquidPopoverBase, isDark ? 0.74 : 0.74),
+    '--ld-liquid-modal-bg': hexToRgba(liquidModalBase, isDark ? 0.74 : 0.72),
+    '--ld-liquid-floating-bg': hexToRgba(liquidFloatingBase, isDark ? 0.58 : 0.56),
+    '--ld-liquid-control-bg': hexToRgba(liquidControlBase, isDark ? 0.44 : 0.5),
+    '--ld-liquid-control-hover': hexToRgba(surfaceHover, isDark ? 0.62 : 0.72),
+    '--ld-liquid-border': hexToRgba(liquidBorderBase, isDark ? 0.48 : 0.8),
+    '--ld-liquid-outer-hairline': isDark ? 'rgba(0, 0, 0, 0.38)' : 'rgba(15, 23, 42, 0.065)',
+    '--ld-liquid-inner-rim': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.48)',
+    '--ld-liquid-inner-glow': isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.28)',
+    '--ld-liquid-edge-side': isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.68)',
+    '--ld-liquid-refract-bottom': isDark ? hexToRgba(p.accentPrimary, 0.12) : 'rgba(255, 255, 255, 0.52)',
+    '--ld-liquid-divider': isDark ? 'rgba(255, 255, 255, 0.09)' : hexToRgba(p.borderMuted, 0.55),
+    '--ld-liquid-accent-rim': hexToRgba(p.accentPrimary, isDark ? 0.44 : 0.36),
+    '--ld-liquid-tint-soft': hexToRgba(p.accentPrimary, isDark ? 0.12 : 0.075),
+    '--ld-liquid-tint-secondary': hexToRgba(p.accentSecondary, isDark ? 0.045 : 0.03),
+    '--ld-liquid-specular': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.96)',
+    '--ld-liquid-caustic': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.42)',
+    '--ld-liquid-sheen-top': isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.3)',
+    '--ld-liquid-sheen-mid': isDark ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.07)',
+    '--ld-liquid-ambient-primary': hexToRgba(p.accentPrimary, isDark ? 0.2 : 0.15),
+    '--ld-liquid-ambient-secondary': hexToRgba(p.accentSecondary, isDark ? 0.16 : 0.125),
+    '--ld-liquid-ambient-highlight': hexToRgba(p.accentHighlight, isDark ? 0.11 : 0.08),
+    '--ld-frosted-sidebar-bg': hexToRgba(frostedSidebarBase, isDark ? 0.62 : 0.66),
+    '--ld-frosted-topbar-bg': hexToRgba(frostedTopbarBase, isDark ? 0.6 : 0.64),
+    '--ld-frosted-nav-mobile-bg': hexToRgba(frostedTopbarBase, isDark ? 0.7 : 0.74),
+    '--ld-frosted-card-bg': hexToRgba(frostedCardBase, isDark ? 0.66 : 0.7),
+    '--ld-frosted-card-alt-bg': hexToRgba(edSurfaceAlt, isDark ? 0.56 : 0.6),
+    '--ld-frosted-popover-bg': hexToRgba(frostedPopoverBase, isDark ? 0.75 : 0.79),
+    '--ld-frosted-modal-bg': hexToRgba(frostedPopoverBase, isDark ? 0.78 : 0.82),
+    '--ld-frosted-floating-bg': hexToRgba(frostedFloatingBase, isDark ? 0.64 : 0.68),
+    '--ld-frosted-control-bg': hexToRgba(frostedControlBase, isDark ? 0.56 : 0.62),
+    '--ld-frosted-control-hover': hexToRgba(surfaceHover, isDark ? 0.72 : 0.78),
+    '--ld-frosted-border': hexToRgba(frostedBorderBase, isDark ? 0.42 : 0.6),
+    '--ld-frosted-divider': isDark ? 'rgba(255, 255, 255, 0.07)' : hexToRgba(p.borderMuted, 0.52),
+    '--ld-frosted-inner-edge': isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(255, 255, 255, 0.22)',
+    '--ld-frosted-veil': isDark ? 'rgba(255, 255, 255, 0.012)' : 'rgba(255, 255, 255, 0.08)',
+    '--ld-frosted-ambient-primary': hexToRgba(p.accentPrimary, isDark ? 0.19 : 0.16),
+    '--ld-frosted-ambient-secondary': hexToRgba(p.accentSecondary, isDark ? 0.15 : 0.13),
+    '--ld-frosted-ambient-highlight': hexToRgba(p.accentHighlight, isDark ? 0.11 : 0.095),
     '--ld-ambient-primary': hexToRgba(p.accentPrimary, isDark ? 0.12 : 0.085),
     '--ld-ambient-secondary': hexToRgba(p.accentSecondary, isDark ? 0.1 : 0.07),
     '--ld-ambient-highlight': hexToRgba(p.accentHighlight, isDark ? 0.07 : 0.045),

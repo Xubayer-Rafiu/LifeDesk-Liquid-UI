@@ -322,7 +322,7 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
             className={`h-full w-full select-text bg-transparent text-center tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)] focus:outline-none`}
           />
         ) : prefersReduced ? (
-          <span className={`tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]`}>
+          <span className={`ld-clock-digits ld-glass-num-md tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]`}>
             {format(value)}
           </span>
         ) : (
@@ -331,7 +331,7 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
             initial={{ opacity: 0.45, y: 6, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={SPRING_CONTROL}
-            className={`tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]`}
+            className={`ld-clock-digits ld-glass-num-md tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]`}
           >
             {format(value)}
           </motion.span>

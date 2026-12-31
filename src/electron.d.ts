@@ -2,6 +2,7 @@ export type FloatingWindowAction = 'toggle' | 'reset' | 'return' | 'close';
 
 export interface FloatingWindowThemePayload {
   effective: 'light' | 'dark';
+  uiMaterial?: 'default' | 'liquid-glass' | 'frosted-glass';
   tokens: Record<string, string>;
   shadow: string;
 }

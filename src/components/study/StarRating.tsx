@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Star } from 'lucide-react';
 import { clampImportance } from '../../lib/study';
 
 interface StarRatingProps {
@@ -11,6 +10,8 @@ interface StarRatingProps {
 }
 
 const STARS = [1, 2, 3, 4, 5] as const;
+const STAR_POINTS =
+  '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2';
 
 /**
  * Conventional 0–5 star importance rating control.
@@ -76,15 +77,24 @@ export const StarRating: React.FC<StarRatingProps> = React.memo(({
             onClick={(e) => handleSelect(star, e)}
             aria-label={`Rate ${star} star${star === 1 ? '' : 's'}${current === star ? ' (click again to clear)' : ''}`}
             aria-pressed={current === star}
-            className="inline-flex h-5 w-5 items-center justify-center rounded transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+            className="inline-flex h-5 w-5 items-center justify-center rounded active:scale-95 cursor-pointer"
           >
-            <Star
-              className={`${iconClass} transition-colors ${
+            <svg
+              viewBox="0 0 24 24"
+              fill={filled ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={`${iconClass} ${
                 filled
-                  ? 'text-amber-500 fill-amber-500'
+                  ? 'text-amber-500'
                   : 'text-[var(--text-secondary)]/45 hover:text-amber-400'
               }`}
-            />
+            >
+              <polygon points={STAR_POINTS} />
+            </svg>
           </button>
         );
       })}

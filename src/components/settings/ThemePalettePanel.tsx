@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Moon, Sparkles, Sun } from 'lucide-react';
-import { SPRING_CONTROL } from '../../lib/motion';
 import {
   CustomColorPalette,
   CustomThemePalettes,
@@ -81,7 +79,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = ({
+export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
   themeMode,
   isDarkActive,
   customPalettes,
@@ -90,7 +88,6 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = ({
   onSwitchThemeMode,
   onStatus,
 }) => {
-  const prefersReduced = useReducedMotion();
   const activeMode: 'light' | 'dark' = isDarkActive ? 'dark' : 'light';
   const [editingTheme, setEditingTheme] = useState<'light' | 'dark'>(activeMode);
   const [copiedCss, setCopiedCss] = useState(false);
@@ -344,10 +341,8 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = ({
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId="palette-mode-pill"
-                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                    className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-xs"
+                  <span
+                    className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-xs transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
@@ -442,7 +437,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = ({
       {/* Parts 3 & 4 — Grouped Color Token Sections */}
       <div className="space-y-6 pt-1">
         {PALETTE_COLOR_GROUPS.map((group) => (
-          <section key={group.id} className="space-y-3 border-t border-[var(--border-muted)] pt-5">
+          <section key={group.id} className="ld-perf-section space-y-3 border-t border-[var(--border-muted)] pt-5">
             <div>
               <h3 className="text-xs font-semibold tracking-tight text-[var(--text-primary)]">
                 {group.title}
@@ -481,4 +476,4 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -1,19 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowUpDown,
   BookOpen,
   Calendar,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock,
   Columns2,
   GraduationCap,
   GripVertical,
   LayoutGrid,
-  ListTree,
   PanelTop,
   Pause,
   Pencil,
@@ -64,19 +60,10 @@ import { RightDrawer } from '../common/RightDrawer';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ColorPickerField } from '../common/ColorPickerField';
 import { StarRating } from './StarRating';
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import {
-  BUTTON_TAP,
-  EASE_APPLE,
-  SPRING_CONTROL,
-  SPRING_LAYOUT,
-  VIEW_TRANSITION,
-} from '../../lib/motion';
-
-const REORDER_TRANSITION = {
-  duration: 0.24,
-  ease: EASE_APPLE,
-} as const;
+import { StudyChapterRowActions } from './StudyChapterItem';
+import { StudySubjectCard, StudySubjectCardActions } from './StudySubjectCard';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { EASE_APPLE } from '../../lib/motion';
 
 interface StudyTrackerModuleProps {
   subjects: StudySubject[];
@@ -176,7 +163,7 @@ interface StudyLiveTimerCardProps {
   completionHandledRef: React.MutableRefObject<boolean>;
 }
 
-const StudyLiveTimerCard: React.FC<StudyLiveTimerCardProps> = ({
+const StudyLiveTimerCard: React.FC<StudyLiveTimerCardProps> = React.memo(({
   timer,
   setTimer,
   subjects,
@@ -413,10 +400,10 @@ const StudyLiveTimerCard: React.FC<StudyLiveTimerCardProps> = ({
       : 0;
 
   return (
-    <section className="rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
+    <section className="ld-frosted-surface rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
+          <div className="ld-frosted-segmented inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
             <button
               type="button"
               disabled={timer.running || timer.accumulatedMs > 0}
@@ -619,7 +606,7 @@ const StudyLiveTimerCard: React.FC<StudyLiveTimerCardProps> = ({
       )}
     </section>
   );
-};
+});
 
 export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(({
   subjects,
@@ -656,6 +643,29 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
   const [scheduleFilter, setScheduleFilter] = useState<ScheduleFilter>('today');
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
   const [expandedSubchapters, setExpandedSubchapters] = useState<Record<string, boolean>>({});
+  const [hydratedSubjectStage, setHydratedSubjectStage] = useState(0);
+
+  useEffect(() => {
+    const remainingWidgets = Math.max(0, subjects.length - 3);
+    const maxStageNeeded = 1 + Math.ceil(remainingWidgets / 2);
+    if (hydratedSubjectStage >= maxStageNeeded) return;
+    let rafId: number | null = null;
+    let timerId: number | null = null;
+    const advance = () => {
+      startTransition(() => setHydratedSubjectStage((prev) => prev + 1));
+    };
+    if (hydratedSubjectStage === 0) {
+      timerId = window.setTimeout(() => {
+        rafId = window.requestAnimationFrame(advance);
+      }, 180);
+    } else {
+      rafId = window.requestAnimationFrame(advance);
+    }
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [hydratedSubjectStage, subjects.length]);
   const [subchapterDrafts, setSubchapterDrafts] = useState<Record<string, string>>({});
   const [editingSubchapter, setEditingSubchapter] = useState<{
     chapterId: string;
@@ -1000,20 +1010,8 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
     reorderSubjects(widgetKey, gridWidgets[nextIdx].key);
   };
 
-  // Keep subjects expanded by default when created
-  useEffect(() => {
-    setExpandedSubjects((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const s of subjects) {
-        if (next[s.id] === undefined) {
-          next[s.id] = true;
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [subjects]);
+  // Subjects default to expanded when undefined (`expandedSubjects[id] !== false`),
+  // so no post-mount setState re-render is needed on initial open.
 
   const summary = useMemo(
     () => getOverallStudySummary(subjects, chapters, sessions, todayKey),
@@ -1765,6 +1763,64 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
     showToast(`Studying "${ch.title}"`);
   };
 
+  const chapterActionsRef = useRef<StudyChapterRowActions>({} as StudyChapterRowActions);
+  chapterActionsRef.current = {
+    onStartChapterDrag: startChapterPointerDrag,
+    onMoveChapterByOffset: moveChapterByOffset,
+    onToggleChapterCompleted: toggleChapterCompleted,
+    onRateChapter: handleRateChapter,
+    onFocusChapter: handleFocusChapter,
+    onToggleSubchaptersEnabled: handleToggleSubchaptersEnabled,
+    onEditChapterDrawer: openEditChapterDrawer,
+    onRequestDeleteChapter: (ch) =>
+      setConfirmDelete({ kind: 'chapter', id: ch.id, label: ch.title }),
+    onToggleSubExpanded: (chapterId) =>
+      setExpandedSubchapters((prev) => ({ ...prev, [chapterId]: !prev[chapterId] })),
+    onStartSubchapterDrag: startSubchapterPointerDrag,
+    onMoveSubchapterByOffset: moveSubchapterByOffset,
+    onToggleSubchapterCompleted: handleToggleSubchapterCompleted,
+    onStartEditSubchapter: (chapterId, subchapterId, title) =>
+      setEditingSubchapter({ chapterId, subchapterId, title }),
+    onChangeEditSubchapterTitle: (title) =>
+      setEditingSubchapter((prev) => (prev ? { ...prev, title } : null)),
+    onSaveEditSubchapter: handleSaveEditSubchapter,
+    onCancelEditSubchapter: () => setEditingSubchapter(null),
+    onRequestDeleteSubchapter: (chapterId, sc) =>
+      setConfirmDelete({
+        kind: 'subchapter',
+        id: sc.id,
+        parentChapterId: chapterId,
+        label: sc.title,
+      }),
+    onChangeSubchapterDraft: (chapterId, value) =>
+      setSubchapterDrafts((prev) => ({ ...prev, [chapterId]: value })),
+    onAddSubchapters: handleAddSubchapters,
+  };
+
+  const subjectActionsRef = useRef<StudySubjectCardActions>({} as StudySubjectCardActions);
+  subjectActionsRef.current = {
+    onStartSubjectDrag: startSubjectPointerDrag,
+    onMoveSubjectByOffset: moveSubjectByOffset,
+    onToggleSubjectExpanded: (subjectId, nextExpanded) =>
+      setExpandedSubjects((prev) => ({ ...prev, [subjectId]: nextExpanded })),
+    onRateSubject: handleRateSubject,
+    onToggleSubjectSelection: toggleSubjectSelection,
+    onEditSubjectDrawer: openEditSubjectDrawer,
+    onRequestDeleteSubject: (subject, chapterCount) =>
+      setConfirmDelete({
+        kind: 'subject',
+        id: subject.id,
+        label: subject.name,
+        extraCount: chapterCount,
+      }),
+    onChangeChapterSort: handleChangeChapterSort,
+    onChangeChapterDraft: (subjectId, value) =>
+      setChapterDrafts((prev) => ({ ...prev, [subjectId]: value })),
+    onChangeChapterDueDraft: (subjectId, value) =>
+      setChapterDueDrafts((prev) => ({ ...prev, [subjectId]: value })),
+    onQuickAddChapter: handleQuickAddChapter,
+  };
+
   return (
     <div className="mx-auto w-full max-w-7xl p-2 sm:p-5 lg:p-7 space-y-5 sm:space-y-6">
       {/* Header */}
@@ -1808,7 +1864,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
+        <div className="ld-frosted-surface rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
               Progress
@@ -1834,7 +1890,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
             setActiveTab('schedule');
             setScheduleFilter('today');
           }}
-          className="text-left rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 hover:border-[var(--accent-primary)]/50 transition-colors cursor-pointer"
+          className="ld-frosted-surface text-left rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 hover:border-[var(--accent-primary)]/50 transition-colors cursor-pointer"
         >
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             Due Today
@@ -1853,7 +1909,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
             setActiveTab('schedule');
             setScheduleFilter('overdue');
           }}
-          className={`text-left rounded-2xl border p-4 transition-colors cursor-pointer ${
+          className={`ld-frosted-surface text-left rounded-2xl border p-4 transition-colors cursor-pointer ${
             summary.overdueChapters > 0
               ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-soft)]'
               : 'border-[var(--border-muted)] bg-[var(--surface-card)] hover:border-[var(--color-warning-border)]'
@@ -1870,7 +1926,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
           </p>
         </button>
 
-        <div className="rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
+        <div className="ld-frosted-surface rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             Time Studied
           </span>
@@ -1885,7 +1941,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
 
       {/* Sub-navigation tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-muted)] pb-3">
-        <div className="inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
+        <div className="ld-frosted-segmented inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
           {[
             { id: 'subjects' as StudyViewTab, label: `Subjects (${subjects.length})`, icon: <BookOpen className="h-3.5 w-3.5" /> },
             { id: 'schedule' as StudyViewTab, label: 'Schedule', icon: <Calendar className="h-3.5 w-3.5" /> },
@@ -1904,10 +1960,8 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                 }`}
               >
                 {isActive && (
-                  <motion.span
-                    layoutId={prefersReduced ? undefined : 'study-tab-pill'}
-                    transition={SPRING_CONTROL}
-                    className="absolute inset-0 rounded-lg bg-[var(--accent-primary)]"
+                  <span
+                    className="ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--accent-primary)] transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
@@ -1925,7 +1979,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
             <div
               role="group"
               aria-label="Subject layout"
-              className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-0.5"
+              className="ld-frosted-segmented inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-0.5"
             >
               {(
                 [
@@ -1947,10 +2001,8 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                     }`}
                   >
                     {active && (
-                      <motion.span
-                        layoutId={prefersReduced ? undefined : 'study-subject-layout-pill'}
-                        transition={SPRING_CONTROL}
-                        className="absolute inset-0 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-muted)]"
+                      <span
+                        className="ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-muted)] transition-opacity duration-150"
                         aria-hidden="true"
                       />
                     )}
@@ -1967,21 +2019,19 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
         </div>
       </div>
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={activeTab}
-          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-          transition={VIEW_TRANSITION}
-        >
+      <motion.div
+        key={activeTab}
+        initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+      >
       {/* SUBJECTS TAB */}
       {activeTab === 'subjects' && (
         <div className="space-y-4">
           {/* Fast Enter-to-add subject bar */}
           <form
             onSubmit={(e) => void handleQuickAddSubject(e)}
-            className="flex flex-col sm:flex-row sm:flex-nowrap items-stretch sm:items-center gap-2 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-2.5"
+            className="ld-frosted-surface flex flex-col sm:flex-row sm:flex-nowrap items-stretch sm:items-center gap-2 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-2.5"
           >
             <input
               type="text"
@@ -2066,7 +2116,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
           )}
 
           {orderedSubjects.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-12 text-center">
+            <div className="ld-frosted-surface rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-12 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]">
                 <BookOpen className="h-6 w-6" />
               </div>
@@ -2103,736 +2153,76 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                 draggingSubjectId !== null &&
                 draggingSubjectId !== subject.id;
 
+              const chapterRenderLimit: number | null = isTabsSingle
+                ? null
+                : hydratedSubjectStage === 0
+                ? widgetIdx < 3
+                  ? 4
+                  : 0
+                : widgetIdx <= 2 + (hydratedSubjectStage - 1) * 2
+                ? null
+                : 0;
+
+              let subExpandedSignature = '';
+              let subDraftSignature = '';
+              let focusedChapterId: string | null = null;
+              let editingSubForSubject: { chapterId: string; subchapterId: string; title: string } | null = null;
+              let dragChMatch = draggingChapterRef.current?.subjectId === subject.id;
+              let draggingSubMatch: string | null = null;
+              let dragOverSubMatch: string | null = null;
+
+              for (let i = 0; i < subjChapters.length; i++) {
+                const ch = subjChapters[i];
+                if (expandedSubchapters[ch.id]) {
+                  subExpandedSignature += ch.id + '|';
+                }
+                const draft = subchapterDrafts[ch.id];
+                if (draft) {
+                  subDraftSignature += ch.id + ':' + draft + '|';
+                }
+                if (timer.running && timer.chapterId === ch.id) {
+                  focusedChapterId = ch.id;
+                }
+                if (editingSubchapter && editingSubchapter.chapterId === ch.id) {
+                  editingSubForSubject = editingSubchapter;
+                }
+                if (draggingSubchapterRef.current?.chapterId === ch.id) {
+                  draggingSubMatch = draggingSubchapterId;
+                  dragOverSubMatch = dragOverSubchapterId;
+                }
+              }
+
               return (
-                <motion.article
+                <StudySubjectCard
                   key={subject.id}
-                  data-study-subject-card={isTabsSingle ? undefined : subject.id}
-                  data-study-widget-key={isTabsSingle || inGroup ? undefined : subject.id}
-                  layout={prefersReduced || isTabsSingle || inGroup ? false : 'position'}
-                  transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-                  animate={{
-                    scale: isDraggingThis ? 0.97 : isDropTarget ? 1.01 : 1,
-                    opacity: isDraggingThis ? 0.55 : 1,
-                  }}
-                  className={`flex flex-col rounded-2xl border bg-[var(--surface-card)] overflow-hidden min-w-0 transition-colors ${
-                    isSelected
-                      ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35'
-                      : isDropTarget
-                      ? 'border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
-                      : isDraggingThis
-                      ? 'border-[var(--accent-primary)]/60 ring-2 ring-[var(--accent-primary)]/25 shadow-lg'
-                      : 'border-[var(--border-muted)]'
-                  }`}
-                >
-                  {/* Subject Header */}
-                  <div className="border-b border-[var(--border-muted)]/70 px-3.5 py-3 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                        {!isTabsSingle && !inGroup && (
-                          <button
-                            type="button"
-                            onPointerDown={(e) => startSubjectPointerDrag(e, subject.id)}
-                            onKeyDown={(e) => {
-                              if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && widgetIdx > 0) {
-                                e.preventDefault();
-                                moveSubjectByOffset(subject.id, -1);
-                              } else if (
-                                (e.key === 'ArrowRight' || e.key === 'ArrowDown') &&
-                                widgetIdx < gridWidgets.length - 1
-                              ) {
-                                e.preventDefault();
-                                moveSubjectByOffset(subject.id, 1);
-                              }
-                            }}
-                            style={{ touchAction: 'none' }}
-                            aria-label={`Drag ${subject.name} to reorder, or use arrow keys`}
-                            title="Drag to rearrange subject (or use arrow keys)"
-                            className="mt-0.5 flex h-8 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)]/80 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] select-none"
-                          >
-                            <GripVertical className="h-4 w-4" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={
-                            isTabsSingle
-                              ? undefined
-                              : () =>
-                                  setExpandedSubjects((prev) => ({
-                                    ...prev,
-                                    [subject.id]: !expanded,
-                                  }))
-                          }
-                          className={`flex items-start gap-2 min-w-0 flex-1 text-left ${
-                            isTabsSingle ? 'cursor-default' : 'cursor-pointer'
-                          }`}
-                        >
-                          {!isTabsSingle && (
-                            <span className="mt-0.5 shrink-0 text-[var(--text-secondary)]">
-                              {expanded ? (
-                                <ChevronDown className="h-4 w-4" />
-                              ) : (
-                                <ChevronRight className="h-4 w-4" />
-                              )}
-                            </span>
-                          )}
-                          <span
-                            className="mt-1.5 h-3 w-3 rounded-full shrink-0"
-                            style={{ backgroundColor: subject.color }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-primary)] break-words">
-                                {subject.name}
-                              </h2>
-                              <StarRating
-                                value={subject.importance}
-                                onChange={(next) => void handleRateSubject(subject, next)}
-                                ariaLabel={`Importance rating for ${subject.name}`}
-                                size="xs"
-                              />
-                              {subject.code && (
-                                <span className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-secondary)] shrink-0">
-                                  {subject.code}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
-                              <span className="tabular-nums">
-                                {stats.completedChapters}/{stats.totalChapters} done ({stats.percent}%)
-                              </span>
-                              {stats.totalStudyMs > 0 && (
-                                <>
-                                  <span>·</span>
-                                  <span className="tabular-nums">
-                                    {formatCompactStudyTime(stats.totalStudyMs)}
-                                  </span>
-                                </>
-                              )}
-                              {subject.targetDate && (
-                                <>
-                                  <span>·</span>
-                                  <span>Due {subject.targetDate}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSubjectSelection(subject.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          aria-label={`Select ${subject.name}`}
-                          title={`Select ${subject.name} to group, ungroup, or delete`}
-                          className="mr-1 h-4 w-4 rounded border-[var(--input-border)] accent-[var(--accent-primary)] cursor-pointer shrink-0"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => openEditSubjectDrawer(subject)}
-                          className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                          aria-label={`Edit ${subject.name}`}
-                          title="Edit subject"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfirmDelete({
-                              kind: 'subject',
-                              id: subject.id,
-                              label: subject.name,
-                              extraCount: subjChapters.length,
-                            })
-                          }
-                          className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] cursor-pointer"
-                          aria-label={`Delete ${subject.name}`}
-                          title="Delete subject"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{ width: `${stats.percent}%`, backgroundColor: subject.color }}
-                        />
-                      </div>
-                      {stats.overdueChapters > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[var(--color-warning-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-warning-text)] shrink-0">
-                          <AlertCircle className="h-3 w-3" />
-                          {stats.overdueChapters}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Chapters List */}
-                  <AnimatePresence initial={false}>
-                    {expanded && (
-                      <motion.div
-                        key={`${subject.id}-chapters`}
-                        initial={prefersReduced || isTabsSingle ? false : { opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={prefersReduced || isTabsSingle ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                        transition={VIEW_TRANSITION}
-                        className="overflow-hidden"
-                      >
-                        <div className="flex flex-col gap-2 p-3">
-                          {subjChapters.length > 1 && (
-                            <div className="flex items-center justify-between gap-2 pb-1">
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)]">
-                                <ArrowUpDown className="h-3 w-3" />
-                                Sort chapters
-                              </span>
-                              <select
-                                value={subject.chapterSort || 'custom'}
-                                onChange={(e) =>
-                                  void handleChangeChapterSort(
-                                    subject,
-                                    e.target.value as ChapterSortMode
-                                  )
-                                }
-                                aria-label={`Sort chapters for ${subject.name}`}
-                                className="h-7 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2 text-[11px] font-medium text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none cursor-pointer"
-                              >
-                                <option value="custom">Custom order</option>
-                                <option value="importance_desc">Importance: high → low</option>
-                                <option value="importance_asc">Importance: low → high</option>
-                                <option value="alphabetical">Alphabetical (A–Z)</option>
-                              </select>
-                            </div>
-                          )}
-
-                          {subjChapters.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-[var(--border-muted)] px-3 py-4 text-center text-xs text-[var(--text-secondary)]">
-                              No chapters yet. Add one or separate multiple with commas below.
-                            </p>
-                          ) : (
-                            <LayoutGroup id={`study-chapters-${subject.id}`}>
-                              <motion.div
-                                layoutScroll
-                                className={`space-y-2 overflow-y-auto pr-0.5 ${
-                                  isTabsSingle ? 'max-h-[520px]' : 'max-h-[380px]'
-                                }`}
-                              >
-                                {subjChapters.map((ch, chIdx) => {
-                                  const state = getChapterScheduleState(ch, todayKey);
-                                  const isFocused = timer.running && timer.chapterId === ch.id;
-                                  const isChapterDragging = draggingChapterId === ch.id;
-                                  const isChapterDropTarget =
-                                    dragOverChapterId === ch.id &&
-                                    draggingChapterId !== null &&
-                                    draggingChapterId !== ch.id &&
-                                    draggingChapterRef.current?.subjectId === subject.id;
-                                  const subEnabled = isSubchaptersEnabled(ch);
-                                  const subList = subEnabled ? getSortedSubchapters(ch) : [];
-                                  const subStats = subEnabled ? getSubchapterStats(ch) : null;
-                                  const subExpanded = subEnabled && Boolean(expandedSubchapters[ch.id]);
-                                  return (
-                                    <motion.div
-                                      key={ch.id}
-                                      data-study-chapter-row={ch.id}
-                                      data-study-chapter-subject={subject.id}
-                                      layout={prefersReduced ? false : 'position'}
-                                      transition={
-                                        prefersReduced
-                                          ? { duration: 0 }
-                                          : {
-                                              layout: REORDER_TRANSITION,
-                                              opacity: { duration: 0.16, ease: EASE_APPLE },
-                                              scale: { duration: 0.16, ease: EASE_APPLE },
-                                            }
-                                      }
-                                      animate={{
-                                        opacity: isChapterDragging
-                                          ? 0.52
-                                          : ch.completed && !isChapterDropTarget && !isFocused
-                                          ? 0.75
-                                          : 1,
-                                        scale: isChapterDragging
-                                          ? 0.985
-                                          : isChapterDropTarget
-                                          ? 1.006
-                                          : 1,
-                                      }}
-                                      className={`flex flex-col gap-2 rounded-xl border px-2.5 py-2.5 transition-colors will-change-transform ${
-                                        isChapterDropTarget
-                                          ? 'border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35'
-                                          : isChapterDragging
-                                          ? 'border-[var(--accent-primary)]/60 shadow-md'
-                                          : state === 'overdue'
-                                          ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-soft)]'
-                                          : isFocused
-                                          ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/8'
-                                          : ch.completed
-                                          ? 'border-[var(--border-muted)]/60 bg-[var(--surface-elevated)]/40'
-                                          : 'border-[var(--border-muted)] bg-[var(--app-background)]/40 hover:bg-[var(--surface-hover)]/40'
-                                      }`}
-                                    >
-                                    <div className="flex items-start gap-1.5 min-w-0">
-                                      <button
-                                        type="button"
-                                        onPointerDown={(e) =>
-                                          startChapterPointerDrag(e, subject.id, ch.id)
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'ArrowUp' && chIdx > 0) {
-                                            e.preventDefault();
-                                            moveChapterByOffset(subject.id, ch.id, -1);
-                                          } else if (
-                                            e.key === 'ArrowDown' &&
-                                            chIdx < subjChapters.length - 1
-                                          ) {
-                                            e.preventDefault();
-                                            moveChapterByOffset(subject.id, ch.id, 1);
-                                          }
-                                        }}
-                                        style={{ touchAction: 'none' }}
-                                        aria-label={`Drag ${ch.title} to reorder, or use arrow keys`}
-                                        title="Drag to reorder chapter (or use arrow keys)"
-                                        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--text-secondary)]/70 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing select-none"
-                                      >
-                                        <GripVertical className="h-3.5 w-3.5" />
-                                      </button>
-                                      <input
-                                        type="checkbox"
-                                        checked={ch.completed}
-                                        onChange={() => void toggleChapterCompleted(ch)}
-                                        aria-label={`Mark ${ch.title} as ${ch.completed ? 'incomplete' : 'completed'}`}
-                                        className="mt-0.5 h-4 w-4 rounded border-[var(--input-border)] accent-[var(--color-success)] cursor-pointer shrink-0"
-                                      />
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                                          <p
-                                            className={`text-xs sm:text-sm font-medium leading-snug break-words ${
-                                              ch.completed
-                                                ? 'line-through text-[var(--text-secondary)]'
-                                                : 'text-[var(--text-primary)]'
-                                            }`}
-                                          >
-                                            {ch.title}
-                                          </p>
-                                          <StarRating
-                                            value={ch.importance}
-                                            onChange={(next) => void handleRateChapter(ch, next)}
-                                            ariaLabel={`Importance rating for ${ch.title}`}
-                                            size="xs"
-                                          />
-                                        </div>
-                                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
-                                          <span
-                                            className={
-                                              state === 'overdue'
-                                                ? 'font-semibold text-[var(--color-warning-text)]'
-                                                : state === 'today'
-                                                ? 'font-semibold text-[var(--accent-primary)]'
-                                                : 'text-[var(--text-secondary)]'
-                                            }
-                                          >
-                                            {state === 'overdue'
-                                              ? `Overdue · ${getChapterDateSummary(ch)}`
-                                              : state === 'today'
-                                              ? `Today · ${getChapterDateSummary(ch)}`
-                                              : getChapterDateSummary(ch)}
-                                          </span>
-                                          {ch.estimatedMinutes > 0 && (
-                                            <span className="text-[var(--text-secondary)] tabular-nums">
-                                              · ~{ch.estimatedMinutes}m
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <div className="flex items-center justify-between gap-1 pl-11">
-                                      <div>
-                                        {!ch.completed && (
-                                          <motion.button
-                                            type="button"
-                                            whileTap={prefersReduced ? undefined : BUTTON_TAP}
-                                            onClick={() => handleFocusChapter(ch)}
-                                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] px-2 py-1 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-fg)] transition-colors cursor-pointer"
-                                            title="Start focus timer for this chapter"
-                                          >
-                                            <Play className="h-3 w-3" />
-                                            Focus
-                                          </motion.button>
-                                        )}
-                                      </div>
-                                      <div className="flex items-center gap-0.5">
-                                        <button
-                                          type="button"
-                                          aria-pressed={subEnabled}
-                                          onClick={() => void handleToggleSubchaptersEnabled(ch)}
-                                          className={`rounded-lg p-1.5 transition-colors cursor-pointer ${
-                                            subEnabled
-                                              ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20'
-                                              : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                                          }`}
-                                          aria-label={
-                                            subEnabled
-                                              ? `Disable subchapters for ${ch.title}`
-                                              : `Enable subchapters for ${ch.title}`
-                                          }
-                                          title={subEnabled ? 'Hide subchapters' : 'Enable subchapters'}
-                                        >
-                                          <ListTree className="h-3.5 w-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => openEditChapterDrawer(ch)}
-                                          className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                                          aria-label={`Edit ${ch.title}`}
-                                          title="Edit chapter"
-                                        >
-                                          <Pencil className="h-3.5 w-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setConfirmDelete({
-                                              kind: 'chapter',
-                                              id: ch.id,
-                                              label: ch.title,
-                                            })
-                                          }
-                                          className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] cursor-pointer"
-                                          aria-label={`Delete ${ch.title}`}
-                                          title="Delete chapter"
-                                        >
-                                          <Trash2 className="h-3.5 w-3.5" />
-                                        </button>
-                                      </div>
-                                    </div>
-
-                                    {/* Optional Expandable Subchapters Section */}
-                                    {subEnabled && (
-                                      <div className="mt-0.5 ml-6 rounded-lg border border-[var(--border-muted)]/75 bg-[var(--surface-card)]/70 overflow-hidden">
-                                        <button
-                                          type="button"
-                                          aria-expanded={subExpanded}
-                                          onClick={() =>
-                                            setExpandedSubchapters((prev) => ({
-                                              ...prev,
-                                              [ch.id]: !prev[ch.id],
-                                            }))
-                                          }
-                                          className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/60 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                                        >
-                                          <span className="inline-flex items-center gap-1 min-w-0">
-                                            {subExpanded ? (
-                                              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                                            ) : (
-                                              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                                            )}
-                                            <span className="truncate">Subchapters</span>
-                                          </span>
-                                          <span className="tabular-nums text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
-                                            {subStats?.completed ?? 0}/{subStats?.total ?? 0}
-                                          </span>
-                                        </button>
-
-                                        <AnimatePresence initial={false}>
-                                          {subExpanded && (
-                                            <motion.div
-                                              key={`${ch.id}-subchapters`}
-                                              initial={prefersReduced ? false : { opacity: 0, height: 0 }}
-                                              animate={{ opacity: 1, height: 'auto' }}
-                                              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                                              transition={VIEW_TRANSITION}
-                                              className="overflow-hidden border-t border-[var(--border-muted)]/60"
-                                            >
-                                              <div className="space-y-1.5 p-2">
-                                                {subList.length === 0 ? (
-                                                  <p className="px-1 py-1 text-[11px] text-[var(--text-secondary)]">
-                                                    No subchapters yet. Add one below (or separate with commas).
-                                                  </p>
-                                                ) : (
-                                                  <LayoutGroup id={`study-subchapters-${ch.id}`}>
-                                                    <div className="space-y-1">
-                                                      {subList.map((sc, scIdx) => {
-                                                        const isEditingThis =
-                                                          editingSubchapter?.chapterId === ch.id &&
-                                                          editingSubchapter?.subchapterId === sc.id;
-                                                        const isSubDragging = draggingSubchapterId === sc.id;
-                                                        const isSubDropTarget =
-                                                          dragOverSubchapterId === sc.id &&
-                                                          draggingSubchapterId !== null &&
-                                                          draggingSubchapterId !== sc.id &&
-                                                          draggingSubchapterRef.current?.chapterId === ch.id;
-                                                        return (
-                                                          <motion.div
-                                                            key={sc.id}
-                                                            data-study-subchapter-row={sc.id}
-                                                            data-study-subchapter-chapter={ch.id}
-                                                            layout={prefersReduced ? false : 'position'}
-                                                            transition={
-                                                              prefersReduced
-                                                                ? { duration: 0 }
-                                                                : {
-                                                                    layout: REORDER_TRANSITION,
-                                                                    opacity: { duration: 0.14, ease: EASE_APPLE },
-                                                                    scale: { duration: 0.14, ease: EASE_APPLE },
-                                                                  }
-                                                            }
-                                                            animate={{
-                                                              opacity: isSubDragging
-                                                                ? 0.52
-                                                                : sc.completed && !isSubDropTarget
-                                                                ? 0.75
-                                                                : 1,
-                                                              scale: isSubDragging
-                                                                ? 0.985
-                                                                : isSubDropTarget
-                                                                ? 1.008
-                                                                : 1,
-                                                            }}
-                                                            className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 transition-colors will-change-transform ${
-                                                              isSubDropTarget
-                                                                ? 'border-dashed border-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/40'
-                                                                : isSubDragging
-                                                                ? 'border-[var(--accent-primary)]/60 shadow-sm'
-                                                                : sc.completed
-                                                                ? 'border-transparent bg-[var(--surface-elevated)]/40'
-                                                                : 'border-[var(--border-muted)]/60 bg-[var(--app-background)]/45 hover:bg-[var(--surface-hover)]/40'
-                                                            }`}
-                                                          >
-                                                          <button
-                                                            type="button"
-                                                            onPointerDown={(e) =>
-                                                              startSubchapterPointerDrag(e, ch.id, sc.id)
-                                                            }
-                                                            onKeyDown={(e) => {
-                                                              if (e.key === 'ArrowUp' && scIdx > 0) {
-                                                                e.preventDefault();
-                                                                moveSubchapterByOffset(ch, sc.id, -1);
-                                                              } else if (
-                                                                e.key === 'ArrowDown' &&
-                                                                scIdx < subList.length - 1
-                                                              ) {
-                                                                e.preventDefault();
-                                                                moveSubchapterByOffset(ch, sc.id, 1);
-                                                              }
-                                                            }}
-                                                            style={{ touchAction: 'none' }}
-                                                            aria-label={`Drag ${sc.title} to reorder, or use arrow keys`}
-                                                            title="Drag to reorder subchapter (or use arrow keys)"
-                                                            className="flex h-5 w-4 shrink-0 items-center justify-center rounded text-[var(--text-secondary)]/70 hover:text-[var(--text-primary)] cursor-grab active:cursor-grabbing select-none"
-                                                          >
-                                                            <GripVertical className="h-3 w-3" />
-                                                          </button>
-                                                          <input
-                                                            type="checkbox"
-                                                            checked={sc.completed}
-                                                            onChange={() =>
-                                                              void handleToggleSubchapterCompleted(ch, sc)
-                                                            }
-                                                            aria-label={`Mark ${sc.title} as ${sc.completed ? 'incomplete' : 'completed'}`}
-                                                            className="h-3.5 w-3.5 rounded border-[var(--input-border)] accent-[var(--color-success)] cursor-pointer shrink-0"
-                                                          />
-                                                          {isEditingThis ? (
-                                                            <div className="flex flex-1 items-center gap-1 min-w-0">
-                                                              <input
-                                                                type="text"
-                                                                autoFocus
-                                                                value={editingSubchapter.title}
-                                                                onChange={(e) =>
-                                                                  setEditingSubchapter((prev) =>
-                                                                    prev
-                                                                      ? { ...prev, title: e.target.value }
-                                                                      : null
-                                                                  )
-                                                                }
-                                                                onKeyDown={(e) => {
-                                                                  if (e.key === 'Enter') {
-                                                                    e.preventDefault();
-                                                                    void handleSaveEditSubchapter(ch);
-                                                                  } else if (e.key === 'Escape') {
-                                                                    e.preventDefault();
-                                                                    setEditingSubchapter(null);
-                                                                  }
-                                                                }}
-                                                                aria-label={`Rename subchapter ${sc.title}`}
-                                                                className="h-6 flex-1 min-w-0 rounded border border-[var(--accent-primary)] bg-[var(--app-background)] px-1.5 text-xs text-[var(--text-primary)] focus:outline-none"
-                                                              />
-                                                              <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                  void handleSaveEditSubchapter(ch)
-                                                                }
-                                                                className="rounded p-1 text-[var(--color-success-text)] hover:bg-[var(--color-success-soft)] cursor-pointer"
-                                                                aria-label="Save subchapter name"
-                                                                title="Save"
-                                                              >
-                                                                <Check className="h-3 w-3" />
-                                                              </button>
-                                                              <button
-                                                                type="button"
-                                                                onClick={() => setEditingSubchapter(null)}
-                                                                className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                                                                aria-label="Cancel editing subchapter"
-                                                                title="Cancel"
-                                                              >
-                                                                <X className="h-3 w-3" />
-                                                              </button>
-                                                            </div>
-                                                          ) : (
-                                                            <>
-                                                              <span
-                                                                className={`flex-1 min-w-0 text-xs leading-snug break-words ${
-                                                                  sc.completed
-                                                                    ? 'line-through text-[var(--text-secondary)]'
-                                                                    : 'text-[var(--text-primary)]'
-                                                                }`}
-                                                              >
-                                                                {sc.title}
-                                                              </span>
-                                                              <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                  setEditingSubchapter({
-                                                                    chapterId: ch.id,
-                                                                    subchapterId: sc.id,
-                                                                    title: sc.title,
-                                                                  })
-                                                                }
-                                                                className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                                                                aria-label={`Edit subchapter ${sc.title}`}
-                                                                title="Edit subchapter"
-                                                              >
-                                                                <Pencil className="h-3 w-3" />
-                                                              </button>
-                                                              <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                  setConfirmDelete({
-                                                                    kind: 'subchapter',
-                                                                    id: sc.id,
-                                                                    parentChapterId: ch.id,
-                                                                    label: sc.title,
-                                                                  })
-                                                                }
-                                                                className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] cursor-pointer shrink-0"
-                                                                aria-label={`Delete subchapter ${sc.title}`}
-                                                                title="Delete subchapter"
-                                                              >
-                                                                <Trash2 className="h-3 w-3" />
-                                                              </button>
-                                                            </>
-                                                          )}
-                                                          </motion.div>
-                                                        );
-                                                      })}
-                                                    </div>
-                                                  </LayoutGroup>
-                                                )}
-
-                                                <div className="flex items-center gap-1.5 pt-1">
-                                                  <input
-                                                    type="text"
-                                                    value={subchapterDrafts[ch.id] || ''}
-                                                    onChange={(e) =>
-                                                      setSubchapterDrafts((prev) => ({
-                                                        ...prev,
-                                                        [ch.id]: e.target.value,
-                                                      }))
-                                                    }
-                                                    onKeyDown={(e) => {
-                                                      if (e.key === 'Enter') {
-                                                        e.preventDefault();
-                                                        void handleAddSubchapters(ch);
-                                                      }
-                                                    }}
-                                                    placeholder="Add subchapter(s)..."
-                                                    aria-label={`Add subchapter to ${ch.title}`}
-                                                    className="h-7 flex-1 min-w-0 rounded-lg border border-dashed border-[var(--input-border)] bg-[var(--app-background)]/70 px-2 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 focus:border-solid focus:border-[var(--accent-primary)] focus:outline-none"
-                                                  />
-                                                  <button
-                                                    type="button"
-                                                    disabled={!(subchapterDrafts[ch.id] || '').trim()}
-                                                    onClick={() => void handleAddSubchapters(ch)}
-                                                    className="inline-flex h-7 items-center justify-center rounded-lg border border-[var(--border-muted)] bg-[var(--surface-elevated)] px-2 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer shrink-0"
-                                                    aria-label={`Add subchapter to ${ch.title}`}
-                                                    title="Add subchapter(s)"
-                                                  >
-                                                    <Plus className="h-3 w-3" />
-                                                  </button>
-                                                </div>
-                                              </div>
-                                            </motion.div>
-                                          )}
-                                        </AnimatePresence>
-                                      </div>
-                                    )}
-                                    </motion.div>
-                                  );
-                                })}
-                              </motion.div>
-                            </LayoutGroup>
-                          )}
-
-                          {/* Fast Enter-to-add Chapter Input */}
-                          <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border-muted)]/60">
-                            <input
-                              type="text"
-                              value={chapterDrafts[subject.id] || ''}
-                              onChange={(e) =>
-                                setChapterDrafts((prev) => ({
-                                  ...prev,
-                                  [subject.id]: e.target.value,
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  void handleQuickAddChapter(subject.id);
-                                }
-                              }}
-                              placeholder="Add chapter(s) — e.g., Chapter 1, Chapter 2, Chapter 3"
-                              className="h-9 w-full rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--app-background)]/60 px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 focus:border-solid focus:border-[var(--accent-primary)] focus:outline-none"
-                            />
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="date"
-                                min="1900-01-01"
-                                max="9999-12-31"
-                                value={chapterDueDrafts[subject.id] || ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  const normalized = raw.replace(/^(\d{4})\d+-/, '$1-');
-                                  setChapterDueDrafts((prev) => ({
-                                    ...prev,
-                                    [subject.id]: normalized,
-                                  }));
-                                }}
-                                aria-label={`Optional due date for new chapter in ${subject.name}`}
-                                className="h-8 flex-1 min-w-0 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2 text-xs text-[var(--text-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                disabled={!(chapterDrafts[subject.id] || '').trim()}
-                                onClick={() => void handleQuickAddChapter(subject.id)}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer shrink-0"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                                Add
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </motion.article>
+                  subject={subject}
+                  widgetIdx={widgetIdx}
+                  totalWidgets={gridWidgets.length}
+                  isTabsSingle={isTabsSingle}
+                  inGroup={inGroup}
+                  subjChapters={subjChapters}
+                  stats={stats}
+                  todayKey={todayKey}
+                  expanded={expanded}
+                  chapterRenderLimit={chapterRenderLimit}
+                  isSelected={isSelected}
+                  isDraggingThis={isDraggingThis}
+                  isDropTarget={isDropTarget}
+                  chapterDraft={chapterDrafts[subject.id] || ''}
+                  chapterDueDraft={chapterDueDrafts[subject.id] || ''}
+                  focusedChapterId={focusedChapterId}
+                  draggingChapterId={dragChMatch ? draggingChapterId : null}
+                  dragOverChapterId={dragChMatch ? dragOverChapterId : null}
+                  expandedSubchapters={expandedSubchapters}
+                  subExpandedSignature={subExpandedSignature}
+                  subchapterDrafts={subchapterDrafts}
+                  subDraftSignature={subDraftSignature}
+                  editingSubchapter={editingSubForSubject}
+                  draggingSubchapterId={draggingSubMatch}
+                  dragOverSubchapterId={dragOverSubMatch}
+                  chapterActionsRef={chapterActionsRef}
+                  subjectActionsRef={subjectActionsRef}
+                />
               );
             };
 
@@ -2891,10 +2281,8 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                   }`}
                 >
                   {selected && (
-                    <motion.span
-                      layoutId={prefersReduced ? undefined : 'study-selected-subject-pill'}
-                      transition={SPRING_CONTROL}
-                      className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs"
+                    <span
+                      className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs transition-opacity duration-150"
                       aria-hidden="true"
                     />
                   )}
@@ -2919,14 +2307,12 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
 
             return (
               <>
-              <AnimatePresence mode="wait" initial={false}>
                 {subjectLayout === 'grid' ? (
                   <motion.div
                     key="subjects-grid"
-                    initial={prefersReduced ? false : { opacity: 0, y: 4 }}
+                    initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -3 }}
-                    transition={VIEW_TRANSITION}
+                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
                     className="grid gap-4 items-start grid-flow-row-dense [grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))]"
                   >
                     {gridWidgets.map((widget, wIdx) => {
@@ -2950,20 +2336,14 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                       const groupTitle = widget.subjects.map((s) => s.name).join(' · ');
 
                       return (
-                        <motion.section
+                        <section
                           key={widget.key}
                           data-study-widget-key={widget.key}
-                          layout={prefersReduced ? false : 'position'}
-                          transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-                          animate={{
-                            scale: isGroupDragging ? 0.985 : isGroupDropTarget ? 1.005 : 1,
-                            opacity: isGroupDragging ? 0.55 : 1,
-                          }}
-                          className={`${spanClass} min-w-0 rounded-2xl border p-2.5 space-y-2.5 bg-[var(--surface-elevated)]/55 transition-colors ${
+                          className={`ld-group-shell ${spanClass} min-w-0 rounded-2xl border p-2.5 space-y-2.5 bg-[var(--surface-elevated)]/55 transition-[transform,opacity,border-color,box-shadow] duration-150 ${
                             isGroupDropTarget
-                              ? 'border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
+                              ? 'scale-[1.005] border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
                               : isGroupDragging
-                              ? 'border-[var(--accent-primary)]/60 ring-2 ring-[var(--accent-primary)]/25 shadow-lg'
+                              ? 'scale-[0.985] opacity-55 border-[var(--accent-primary)]/60 ring-2 ring-[var(--accent-primary)]/25 shadow-lg'
                               : 'border-[var(--border-muted)]'
                           }`}
                         >
@@ -3018,7 +2398,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                               renderSubjectCard(member, wIdx, false, { inGroup: true })
                             )}
                           </div>
-                        </motion.section>
+                        </section>
                       );
                     })}
 
@@ -3051,10 +2431,9 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                 ) : (
                   <motion.div
                     key="subjects-tabs"
-                    initial={prefersReduced ? false : { opacity: 0, y: 4 }}
+                    initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -3 }}
-                    transition={VIEW_TRANSITION}
+                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
                     className="space-y-4"
                   >
                     <div
@@ -3098,10 +2477,8 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                             }`}
                           >
                             {groupActive && (
-                              <motion.span
-                                layoutId={prefersReduced ? undefined : 'study-selected-subject-pill'}
-                                transition={SPRING_CONTROL}
-                                className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs"
+                              <span
+                                className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs transition-opacity duration-150"
                                 aria-hidden="true"
                               />
                             )}
@@ -3131,13 +2508,11 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                       })}
                     </div>
 
-                    <AnimatePresence mode="wait" initial={false}>
                       <motion.div
                         key={activeTabWidget.kind === 'group' ? activeTabWidget.key : activeTabSubject.id}
-                        initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                        initial={prefersReduced ? false : { opacity: 0.9, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                        transition={VIEW_TRANSITION}
+                        transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
                         className={activeTabWidget.kind === 'group' ? 'w-full space-y-3' : 'max-w-5xl space-y-2.5'}
                       >
                         {activeTabWidget.kind === 'group' ? (
@@ -3178,10 +2553,8 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                           renderSubjectCard(activeTabSubject, activeTabWidgetIndex, true)
                         )}
                       </motion.div>
-                    </AnimatePresence>
                   </motion.div>
                 )}
-              </AnimatePresence>
 
               {pointerDragPos && (draggingChapterObj || draggingSubchapterObj) && (
                 <div
@@ -3238,7 +2611,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
           </div>
 
           {filteredScheduleChapters.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-10 text-center">
+            <div className="ld-frosted-surface rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-10 text-center">
               <Calendar className="mx-auto h-7 w-7 text-[var(--text-secondary)]" />
               <p className="mt-3 text-sm font-semibold text-[var(--text-primary)]">
                 No chapters in "{scheduleFilter}"
@@ -3248,14 +2621,14 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="ld-frosted-surface rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] divide-y divide-[var(--border-muted)] overflow-hidden">
               {filteredScheduleChapters.map(({ chapter, subject, state }) => (
                 <div
                   key={chapter.id}
-                  className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+                  className={`ld-perf-row flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 ${
                     state === 'overdue'
-                      ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-soft)]'
-                      : 'border-[var(--border-muted)] bg-[var(--surface-card)]'
+                      ? 'bg-[var(--color-warning-soft)]'
+                      : 'hover:bg-[var(--surface-hover)]/35 transition-colors'
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -3332,7 +2705,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
       {activeTab === 'sessions' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Subject Breakdown */}
-          <div className="lg:col-span-4 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3 h-fit">
+          <div className="ld-frosted-surface lg:col-span-4 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3 h-fit">
             <h3 className="font-display text-sm font-semibold text-[var(--text-primary)]">
               Time by Subject
             </h3>
@@ -3373,7 +2746,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
           </div>
 
           {/* Recent Study Sessions */}
-          <div className="lg:col-span-8 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
+          <div className="ld-frosted-surface lg:col-span-8 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--border-muted)] px-4 py-3">
               <h3 className="font-display text-sm font-semibold text-[var(--text-primary)]">
                 Session Log ({sessions.length})
@@ -3397,7 +2770,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                   return (
                     <div
                       key={session.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--surface-hover)]/35 transition-colors"
+                      className="ld-perf-row flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--surface-hover)]/35 transition-colors"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -3448,7 +2821,6 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
         </div>
       )}
         </motion.div>
-      </AnimatePresence>
 
       {/* SUBJECT RIGHT DRAWER */}
       <RightDrawer

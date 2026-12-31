@@ -716,17 +716,17 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
   }, [settings.firstDayOfWeek]);
 
   return (
-    <div className="flex flex-1 h-full min-h-0 w-full flex-col lg:flex-row overflow-hidden bg-[var(--surface-card)]">
+    <div className="ld-module-canvas flex flex-1 h-full min-h-0 w-full flex-col lg:flex-row overflow-hidden bg-[var(--surface-card)]">
       {/* Main Calendar Canvas */}
-      <div className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden bg-[var(--surface-card)]">
+      <div className="flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden">
         {/* Toolbar: crisp single-row h-14 on sm+; balanced two-row layout on phones */}
-        <div className="relative z-30 flex shrink-0 flex-col gap-2 border-b border-[var(--border-muted)] px-3 py-2.5 sm:h-14 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-0">
+        <div className="ld-liquid-bar ld-frosted-bar relative z-30 flex shrink-0 flex-col gap-2 border-b border-[var(--border-muted)] px-3 py-2.5 sm:h-14 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-0">
           <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:justify-start">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => handleNavigate(0)}
-                className="min-h-[36px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0 whitespace-nowrap"
+                className="ld-liquid-control ld-frosted-control min-h-[36px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Today
               </button>
@@ -759,7 +759,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             <button
               type="button"
               onClick={() => openCreateModal()}
-              className="sm:hidden inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="ld-glass-primary sm:hidden inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New</span>
@@ -767,7 +767,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
           </div>
 
           <div className="flex w-full sm:w-auto shrink-0 items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
-            <div className="relative flex flex-1 sm:flex-initial items-center gap-0.5 rounded-lg bg-[var(--surface-elevated)] p-0.5">
+            <div className="ld-liquid-segmented ld-frosted-segmented relative flex flex-1 sm:flex-initial items-center gap-0.5 rounded-lg bg-[var(--surface-elevated)] p-0.5 border border-transparent">
               {(['day', 'week', 'month'] as CalendarViewMode[]).map((mode) => (
                 <button
                   key={mode}
@@ -780,10 +780,9 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                   }`}
                 >
                   {viewMode === mode && (
-                    <motion.span
-                      layoutId="calendar-view-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm"
+                    <span
+                      className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
+                      aria-hidden="true"
                     />
                   )}
                   {mode}
@@ -794,7 +793,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             <button
               type="button"
               onClick={() => setAgendaDrawerOpen(true)}
-              className="xl:hidden min-h-[34px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="ld-liquid-control ld-frosted-control xl:hidden min-h-[34px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               Agenda
             </button>
@@ -804,7 +803,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
               onClick={() => setShowIntegrationsModal(true)}
               title="Calendar Import, Export & Sync (.ics)"
               aria-label="Export Calendar (.ics)"
-              className="min-h-[34px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="ld-liquid-control ld-frosted-control min-h-[34px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Export
             </button>
@@ -827,7 +826,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                 aria-expanded={goToDateOpen}
                 aria-haspopup="dialog"
                 title="Jump directly to any date"
-                className={`min-h-[34px] sm:min-h-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`ld-liquid-control ld-frosted-control min-h-[34px] sm:min-h-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   goToDateOpen
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]'
                     : 'border-[var(--input-border)] bg-[var(--surface-elevated)] text-[var(--text-strong)] hover:bg-[var(--surface-hover)]'
@@ -847,7 +846,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
                     transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
-                    className="ld-popover absolute right-0 top-[calc(100%+6px)] z-50 w-64 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3 shadow-lg"
+                    className="ld-popover ld-frosted-popover absolute right-0 top-[calc(100%+6px)] z-50 w-64 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3 shadow-lg"
                   >
                     <form
                       onSubmit={(e) => {
@@ -877,20 +876,20 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                         autoFocus
                         value={goToDateDraft}
                         onChange={(e) => setGoToDateDraft(e.target.value)}
-                        className="w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                        className="ld-inner-tile w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
                       />
                       <div className="flex items-center justify-end gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => setGoToDateOpen(false)}
-                          className="rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                          className="ld-frosted-control rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
                         >
                           Cancel
                         </button>
                         <button
                           type="submit"
                           disabled={!goToDateDraft}
-                          className="rounded-lg bg-[var(--accent-primary)] px-3 py-1 text-xs font-semibold text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 cursor-pointer"
+                          className="ld-glass-primary rounded-lg bg-[var(--accent-primary)] px-3 py-1 text-xs font-semibold text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 cursor-pointer"
                         >
                           Go
                         </button>
@@ -904,7 +903,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             <button
               type="button"
               onClick={() => openCreateModal()}
-              className="hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="ld-glass-primary hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New Event</span>
@@ -919,14 +918,12 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
         )}
 
         {/* MONTH VIEW */}
-        <AnimatePresence mode="wait" initial={false}>
         {viewMode === 'month' && (
           <motion.div
             key="cal-month"
-            initial={{ opacity: 0, y: 6 }}
+            initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: EASE_APPLE }}
+            transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
             className="flex flex-1 min-h-0 flex-col overflow-hidden"
           >
             {/* Touch-friendly Multi-Date & Multi-Event Selection Helper Strip */}
@@ -984,7 +981,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                 </span>
               </div>
 
-              <AnimatePresence mode="wait" initial={false}>
+              <AnimatePresence initial={false}>
                 {selectedEventIds.length > 0 || eventSelectMode ? (
                   <motion.div
                     key="cal-sel-events"
@@ -1064,21 +1061,15 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
               ref={monthGridRef}
               className="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-hidden select-none"
             >
-              <AnimatePresence mode="popLayout" initial={false}>
                 <motion.div
                   key={periodKey}
                   initial={
                     prefersReduced
-                      ? { opacity: 0 }
-                      : { opacity: 0, x: navDirection === 0 ? 0 : navDirection > 0 ? 18 : -18 }
+                      ? false
+                      : { opacity: 0.92, x: navDirection === 0 ? 0 : navDirection > 0 ? 16 : -16 }
                   }
                   animate={{ opacity: 1, x: 0 }}
-                  exit={
-                    prefersReduced
-                      ? { opacity: 0 }
-                      : { opacity: 0, x: navDirection === 0 ? 0 : navDirection > 0 ? -14 : 14 }
-                  }
-                  transition={prefersReduced ? { duration: 0 } : { duration: 0.2, ease: EASE_APPLE }}
+                  transition={prefersReduced ? { duration: 0 } : { duration: 0.18, ease: EASE_APPLE }}
                   className="flex flex-1 min-h-[504px] flex-col divide-y divide-[var(--border-muted)]/80"
                 >
                   {monthWeekRows.map((week, rowIdx) => {
@@ -1189,15 +1180,15 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                     : isSelected
                                     ? 'bg-[var(--accent-primary)]/14 ring-2 ring-inset ring-[var(--accent-primary)]'
                                     : isCurrentMonth
-                                    ? 'bg-[var(--surface-card)]'
-                                    : 'bg-[var(--surface-elevated)]/85'
+                                    ? 'ld-cal-cell bg-[var(--surface-card)]'
+                                    : 'ld-cal-cell-muted bg-[var(--surface-elevated)]/85'
                                 }`}
                               >
                                 <div className="flex items-center justify-between">
                                   <span
                                     className={`inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full font-mono tabular-nums text-[11px] sm:text-xs transition-[background-color,color,transform] duration-200 ${
                                       isToday
-                                        ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold'
+                                        ? 'ld-cal-today-badge bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-semibold'
                                         : isSelected
                                         ? 'bg-[var(--accent-primary)]/20 text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] font-semibold scale-[1.03]'
                                         : isCurrentMonth
@@ -1269,7 +1260,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                       ? `Click to ${isEvSelected ? 'deselect' : 'select'} ${seg.event.title}`
                                       : seg.event.title
                                   }
-                                  className={`pointer-events-auto relative z-10 flex h-[15px] sm:h-[20px] min-w-0 items-center gap-1 overflow-hidden px-1 sm:px-1.5 text-left text-[9px] sm:text-[11px] font-medium leading-none transition-[opacity,box-shadow,transform] duration-150 hover:opacity-90 ${roundingClass} ${borderClass} ${
+                                  className={`ld-event-bar pointer-events-auto relative z-10 flex h-[15px] sm:h-[20px] min-w-0 items-center gap-1 overflow-hidden px-1 sm:px-1.5 text-left text-[9px] sm:text-[11px] font-medium leading-none transition-[opacity,box-shadow,transform] duration-150 hover:opacity-90 ${roundingClass} ${borderClass} ${
                                     isNational
                                       ? `text-[var(--color-success-text)] ${
                                           eventSelectMode
@@ -1325,7 +1316,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                     );
                   })}
                 </motion.div>
-              </AnimatePresence>
             </div>
           </motion.div>
         )}
@@ -1334,10 +1324,9 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
         {(viewMode === 'week' || viewMode === 'day') && (
           <motion.div
             key={`cal-${viewMode}`}
-            initial={{ opacity: 0, y: 6 }}
+            initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: EASE_APPLE }}
+            transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
             className="flex flex-1 min-h-0 flex-col overflow-hidden"
           >
             {/* Event Multi-Select Strip for Week & Day views */}
@@ -1389,7 +1378,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             <div ref={scrollGridRef} className="flex-1 min-h-0 overflow-auto">
               <div className={viewMode === 'week' ? 'min-w-[640px]' : 'w-full'}>
                 {/* Sticky Column Headers with continuous all-day event bars */}
-                <div className="sticky top-0 z-20 border-b border-[var(--border-muted)] bg-[var(--surface-card)]">
+                <div className="ld-cal-sticky sticky top-0 z-20 border-b border-[var(--border-muted)] bg-[var(--surface-card)]">
                   <div
                     className="grid"
                     style={{ gridTemplateColumns: `64px repeat(${weekDays.length}, minmax(0, 1fr))` }}
@@ -1417,7 +1406,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                             <span
                               className={`inline-flex h-6 w-6 items-center justify-center rounded-full font-mono tabular-nums text-xs font-semibold transition-colors duration-200 ${
                                 isToday
-                                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                                  ? 'ld-cal-today-badge bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                                   : isSelected
                                   ? 'bg-[var(--accent-primary)]/20 text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]'
                                   : 'text-[var(--text-primary)]'
@@ -1463,7 +1452,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                               type="button"
                               onClick={(e) => handleEventItemClick(seg.event, e)}
                               aria-pressed={eventSelectMode && !isNational ? isEvSelected : undefined}
-                              className={`flex items-center gap-1 truncate px-1.5 py-0.5 text-left text-[10px] font-medium transition-all ${roundingClass} ${
+                              className={`ld-event-bar flex items-center gap-1 truncate px-1.5 py-0.5 text-left text-[10px] font-medium transition-all ${roundingClass} ${
                                 isNational
                                   ? `border border-dashed border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success-text)] ${
                                       eventSelectMode ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
@@ -1505,7 +1494,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                   }}
                 >
                   {/* Time gutter */}
-                  <div className="border-r border-[var(--border-muted)] bg-[var(--surface-card)]">
+                  <div className="ld-cal-gutter border-r border-[var(--border-muted)] bg-[var(--surface-card)]">
                     {HOURS.map((hour) => {
                       const labelDate = new Date();
                       labelDate.setHours(hour, 0, 0, 0);
@@ -1576,7 +1565,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                             className="pointer-events-none absolute left-0 right-0 z-10 flex items-center"
                             style={{ top: `${(currentMinutesOfDay / 60) * HOUR_HEIGHT}px` }}
                           >
-                            <div className="h-2 w-2 rounded-full bg-[var(--accent-primary)] -ml-1" />
+                            <div className="ld-cal-today-dot h-2 w-2 rounded-full bg-[var(--accent-primary)] -ml-1" />
                             <div className="h-[1.5px] flex-1 bg-[var(--accent-primary)]" />
                           </div>
                         )}
@@ -1607,7 +1596,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                 backgroundColor: `${occ.event.color}20`,
                                 borderColor: isEvSelected ? 'var(--accent-primary)' : `${occ.event.color}66`,
                               }}
-                              className={`absolute left-1 right-1 z-10 overflow-hidden rounded-md border px-2 py-1 text-left transition-all hover:opacity-90 ${
+                              className={`ld-event-bar absolute left-1 right-1 z-10 overflow-hidden rounded-md border px-2 py-1 text-left transition-all hover:opacity-90 ${
                                 eventSelectMode ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
                               } ${
                                 isEvSelected ? 'ring-2 ring-[var(--accent-primary)]' : ''
@@ -1646,11 +1635,10 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             </div>
           </motion.div>
         )}
-        </AnimatePresence>
       </div>
 
       {/* Right Rail: Today & Upcoming Agenda */}
-      <aside className="hidden xl:flex w-72 shrink-0 flex-col border-l border-[var(--border-muted)] bg-[var(--surface-card)]">
+      <aside className="ld-frosted-surface hidden xl:flex w-72 shrink-0 flex-col border-l border-[var(--border-muted)] bg-[var(--surface-card)]">
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
           <div>
             <h3 className="text-xs font-semibold text-[var(--text-primary)]">

@@ -45,6 +45,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BACKDROP_TRANSITION,
+  EASE_APPLE,
   SPRING_CONTROL,
   SPRING_SHEET,
   VIEW_TRANSITION,
@@ -741,7 +742,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
   };
 
   return (
-    <div className="relative flex flex-1 h-full min-h-0 w-full overflow-hidden bg-[var(--surface-card)]">
+    <div className="ld-module-canvas relative flex flex-1 h-full min-h-0 w-full overflow-hidden bg-[var(--surface-card)]">
       {/* Mobile / Tablet Folders & Tags Drawer */}
       <AnimatePresence>
         {foldersDrawerOpen && (
@@ -759,7 +760,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
               animate={{ x: 0 }}
               exit={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
               transition={SPRING_SHEET}
-              className="flex h-full w-72 max-w-[82vw] flex-col bg-[var(--surface-card)] border-r border-[var(--border-muted)] p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
+              className="ld-liquid-drawer ld-frosted-drawer flex h-full w-72 max-w-[82vw] flex-col bg-[var(--surface-card)] border-r border-[var(--border-muted)] p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="flex items-center justify-between px-2 pb-2 border-b border-[var(--border-muted)]">
@@ -917,16 +918,14 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
       </AnimatePresence>
 
       {/* Left Rail: Navigation Bar, Folders & Tags (collapsed by default, hidden while expandedEditor) */}
-      <AnimatePresence initial={false}>
       {!expandedEditor && navRailExpanded && (
       <motion.aside
         key="notes-left-nav-rail"
-        initial={prefersReduced ? { opacity: 0 } : { width: 0, opacity: 0 }}
-        animate={{ width: 208, opacity: 1 }}
-        exit={prefersReduced ? { opacity: 0 } : { width: 0, opacity: 0 }}
-        transition={prefersReduced ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        initial={prefersReduced ? false : { opacity: 0.85, x: -10 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
         aria-label="Notes navigation"
-        className="hidden lg:flex shrink-0 flex-col overflow-hidden border-r border-[var(--border-muted)] bg-[var(--input-background)]/60"
+        className="ld-frosted-surface hidden lg:flex w-52 shrink-0 flex-col overflow-hidden border-r border-[var(--border-muted)] bg-[var(--input-background)]/60"
       >
         <div className="flex h-full w-52 shrink-0 flex-col">
         <div className="p-3 space-y-1">
@@ -944,10 +943,8 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId={prefersReduced ? undefined : 'notes-filter-pill'}
-                    transition={SPRING_CONTROL}
-                    className="absolute inset-0 rounded-lg bg-[var(--surface-hover)]/90 dark:bg-[var(--surface-elevated)]"
+                  <span
+                    className="absolute inset-0 rounded-lg bg-[var(--surface-hover)]/90 dark:bg-[var(--surface-elevated)] transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}
@@ -1106,7 +1103,6 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
         </div>
       </motion.aside>
       )}
-      </AnimatePresence>
 
       {/* Middle Column: Notes List (hidden while expanded) */}
       <div
@@ -1150,7 +1146,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             <button
               type="button"
               onClick={handleCreateNote}
-              className="inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors shrink-0 cursor-pointer"
+              className="ld-glass-primary inline-flex min-h-[38px] sm:min-h-0 items-center gap-1 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors shrink-0 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               New
@@ -1177,13 +1173,11 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             if (noteMenu) setNoteMenu(null);
           }}
         >
-          <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${filter.type}-${filter.type === 'folder' ? filter.folderId : filter.type === 'tag' ? filter.tag : ''}`}
-              initial={prefersReduced ? false : { opacity: 0, y: 4 }}
+              initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -3 }}
-              transition={VIEW_TRANSITION}
+              transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
               className="divide-y divide-[var(--border-muted)]/80"
             >
           {filteredNotes.length === 0 ? (
@@ -1222,7 +1216,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                     onSelectNote(note.id);
                     setMobileShowEditor(true);
                   }}
-                  className={`group relative px-4 py-3 text-left transition-colors cursor-pointer ${
+                  className={`ld-perf-row group relative px-4 py-3 text-left transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent-primary)]/12 dark:bg-[var(--accent-primary)]/15'
                       : 'hover:bg-[var(--surface-hover)]'
@@ -1305,14 +1299,11 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             })
           )}
             </motion.div>
-          </AnimatePresence>
         </div>
       </div>
 
       {/* Right Pane: Rich-Text Editor (expands across full workspace when expandedEditor is true) */}
-      <motion.section
-        layout={prefersReduced ? false : 'position'}
-        transition={SPRING_SHEET}
+      <section
         className={`${
           expandedEditor ? 'flex' : mobileShowEditor ? 'flex' : 'hidden md:flex'
         } flex-1 min-w-0 flex-col`}
@@ -1397,7 +1388,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                   </select>
                 )}
 
-                <AnimatePresence mode="wait" initial={false}>
+                <AnimatePresence initial={false}>
                   {feedbackToast ? (
                     <motion.span
                       key={feedbackToast}
@@ -1504,7 +1495,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                         Export
                       </button>
                       {showExportMenu && (
-                        <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] py-1 shadow-lg">
+                        <div className="ld-popover ld-frosted-popover absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] py-1 shadow-lg">
                           <button
                             type="button"
                             onClick={() => {
@@ -1553,7 +1544,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
 
             {/* Formatting Toolbar */}
             {!isSelectedTrashed && (
-              <div className="flex items-center gap-0.5 overflow-x-auto border-b border-[var(--border-muted)] bg-[var(--input-background)]/50 px-3 py-1.5">
+              <div className="ld-notes-toolbar flex items-center gap-0.5 overflow-x-auto border-b border-[var(--border-muted)] bg-[var(--input-background)]/50 px-3 py-1.5">
                 <select
                   onChange={(e) => {
                     handleBlockFormat(e.target.value);
@@ -1643,9 +1634,9 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             {/* Editor Surface */}
             <motion.div
               key={selectedNote.id}
-              initial={prefersReduced ? false : { opacity: 0 }}
+              initial={prefersReduced ? false : { opacity: 0.9 }}
               animate={{ opacity: 1 }}
-              transition={VIEW_TRANSITION}
+              transition={prefersReduced ? { duration: 0 } : { duration: 0.14, ease: EASE_APPLE }}
               className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-10 py-6"
             >
               <div className={`mx-auto transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${expandedEditor ? 'max-w-5xl' : 'max-w-3xl'}`}>
@@ -1722,7 +1713,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             </div>
           </>
         )}
-      </motion.section>
+      </section>
 
       {/* Fixed-position three-dot menu (never clipped by scroll container) */}
       <AnimatePresence>

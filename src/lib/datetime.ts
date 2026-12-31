@@ -26,16 +26,21 @@ const FALLBACK_TIMEZONES: string[] = [
   'Pacific/Auckland',
 ];
 
+let cachedTimezones: string[] | null = null;
+
 export function getSupportedTimezones(): string[] {
+  if (cachedTimezones) return cachedTimezones;
   try {
     const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
     if (intl.supportedValuesOf) {
-      return intl.supportedValuesOf('timeZone');
+      cachedTimezones = intl.supportedValuesOf('timeZone');
+      return cachedTimezones;
     }
   } catch {
     // fallback
   }
-  return FALLBACK_TIMEZONES;
+  cachedTimezones = FALLBACK_TIMEZONES;
+  return cachedTimezones;
 }
 
 const MAX_FORMATTER_CACHE = 64;

@@ -118,7 +118,7 @@ export const SelectedTimerFocusCard: React.FC<SelectedTimerFocusCardProps> = Rea
             />
           </svg>
           <div className="absolute flex flex-col items-center">
-            <span className="tabular-nums text-6xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+            <span className="ld-clock-digits ld-glass-num-lg tabular-nums text-6xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
               {preStartState.remainingSeconds}
             </span>
             <span className="text-[11px] font-medium text-[var(--dn-accent-text)] mt-1">
@@ -176,7 +176,7 @@ export const SelectedTimerFocusCard: React.FC<SelectedTimerFocusCardProps> = Rea
       : null;
 
   return (
-    <div className="dn-glass-card lg:col-span-6 rounded-2xl p-8 flex flex-col items-center justify-center">
+    <div className="dn-glass-card ld-clock-well lg:col-span-6 rounded-2xl p-8 flex flex-col items-center justify-center">
       <p className="font-display text-sm font-semibold text-[var(--dn-text)]">
         {timer.label}
       </p>
@@ -215,7 +215,7 @@ export const SelectedTimerFocusCard: React.FC<SelectedTimerFocusCardProps> = Rea
               {prevSecLabel}
             </span>
           )}
-          <span className="tabular-nums text-4xl font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+          <span className="ld-clock-digits ld-glass-num-lg tabular-nums text-4xl font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
             {formatDuration(liveRem)}
           </span>
           {nextSecLabel && (
@@ -351,7 +351,7 @@ export const SavedTimerRow: React.FC<SavedTimerRowProps> = React.memo(({
               : timer.status}
           </span>
         </div>
-        <div className="mt-1 tabular-nums text-xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+        <div className="ld-clock-digits ld-glass-num-sm mt-1 tabular-nums text-xl font-bold text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
           {formatDuration(rem)}
         </div>
       </div>
@@ -579,7 +579,7 @@ export const CircularTimerCard: React.FC<CircularTimerCardProps> = React.memo(({
           />
         </svg>
         <div className="absolute flex flex-col items-center text-center">
-          <span className="tabular-nums text-2xl font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
+          <span className="ld-clock-digits ld-glass-num-md tabular-nums text-2xl font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]">
             {preparing ? `${preStartState.remainingSeconds}s` : formatDuration(liveRem)}
           </span>
           <span className="text-[10px] font-medium text-[var(--dn-dim)]">

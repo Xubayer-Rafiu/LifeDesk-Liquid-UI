@@ -27,18 +27,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
   AppSettings,
   CurrencyCode,
   DEFAULT_FINANCE_WIDGETS,
@@ -74,6 +62,12 @@ import {
 import { TransactionModal } from './TransactionModal';
 const MoneyAnalytics = lazy(() =>
   import('./MoneyAnalytics').then((m) => ({ default: m.MoneyAnalytics }))
+);
+const IncomeVsExpensesChart = lazy(() =>
+  import('./MoneyOverviewCharts').then((m) => ({ default: m.IncomeVsExpensesChart }))
+);
+const SpendingByCategoryChart = lazy(() =>
+  import('./MoneyOverviewCharts').then((m) => ({ default: m.SpendingByCategoryChart }))
 );
 import {
   AccountsView,
@@ -511,13 +505,13 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <div key={id} className="space-y-3">
             {/* Actual Current Balance — distinctly separated from period cash flow */}
-            <section className="rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--surface-card)] p-5 flex flex-wrap items-center justify-between gap-4">
+            <section className="ld-frosted-surface rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--surface-card)] p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
                   <Wallet className="h-4 w-4" />
                   Actual Current Balance (All Included Accounts)
                 </div>
-                <p className="mt-1.5 font-mono tabular-nums text-3xl font-bold text-[var(--text-primary)]">
+                <p className="ld-glass-num ld-glass-num-md mt-1.5 font-mono tabular-nums text-3xl font-bold text-[var(--text-primary)]">
                   {fmt(summary.currentBalance)}
                 </p>
                 <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -534,12 +528,12 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
             {/* Period Cash Flow Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Card 1 — Cash In (Total Received for selected period) */}
-              <section className="rounded-xl border border-[var(--color-success-border)] bg-[var(--surface-card)] p-5">
+              <section className="ld-frosted-surface rounded-xl border border-[var(--color-success-border)] bg-[var(--surface-card)] p-5">
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                   <span>Cash In · Period Total Received</span>
                   <ArrowDownLeft className="h-4 w-4 text-[var(--color-success-text)]" />
                 </div>
-                <p className="mt-2 font-mono tabular-nums text-2xl font-bold text-[var(--color-success-text)]">
+                <p className="ld-glass-num ld-glass-num-md mt-2 font-mono tabular-nums text-2xl font-bold text-[var(--color-success-text)]">
                   {fmt(summary.totalReceived)}
                 </p>
                 <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -548,12 +542,12 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
               </section>
 
               {/* Card 2 — Cash Out (Total Spent for selected period) */}
-              <section className="rounded-xl border border-[var(--color-error-border)] bg-[var(--surface-card)] p-5">
+              <section className="ld-frosted-surface rounded-xl border border-[var(--color-error-border)] bg-[var(--surface-card)] p-5">
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                   <span>Cash Out · Period Total Spent</span>
                   <ArrowUpRight className="h-4 w-4 text-[var(--color-error-text)]" />
                 </div>
-                <p className="mt-2 font-mono tabular-nums text-2xl font-bold text-[var(--color-error-text)]">
+                <p className="ld-glass-num ld-glass-num-md mt-2 font-mono tabular-nums text-2xl font-bold text-[var(--color-error-text)]">
                   {fmt(summary.totalSpent)}
                 </p>
                 <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -577,7 +571,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5"
+            className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5"
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -597,16 +591,15 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
               </p>
             ) : (
               <div className="h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={trend}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                    <XAxis dataKey="label" tick={{ fill: axisColor, fontSize: 11 }} />
-                    <YAxis tick={{ fill: axisColor, fontSize: 11 }} />
-                    <Tooltip contentStyle={tooltipStyle} formatter={(val) => fmt(Number(val))} />
-                    <Bar dataKey="income" name="Income" fill="var(--color-success)" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="expense" name="Spent" fill="var(--color-error)" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div className="h-full w-full rounded-lg bg-[var(--surface-elevated)]/40" />}>
+                  <IncomeVsExpensesChart
+                    data={trend}
+                    gridColor={gridColor}
+                    axisColor={axisColor}
+                    tooltipStyle={tooltipStyle}
+                    formatValue={fmt}
+                  />
+                </Suspense>
               </div>
             )}
           </section>
@@ -616,7 +609,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3"
+            className="ld-frosted-surface flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -666,7 +659,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5"
+            className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5"
           >
             <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
               Spending by Category (This Month)
@@ -678,25 +671,14 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
                 <div className="h-48 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={catPie}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={44}
-                        outerRadius={76}
-                        paddingAngle={2}
-                      >
-                        {catPie.map((_, idx) => (
-                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={tooltipStyle} formatter={(val) => fmt(Number(val))} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <Suspense fallback={<div className="h-full w-full rounded-lg bg-[var(--surface-elevated)]/40" />}>
+                    <SpendingByCategoryChart
+                      data={catPie}
+                      colors={PIE_COLORS}
+                      tooltipStyle={tooltipStyle}
+                      formatValue={fmt}
+                    />
+                  </Suspense>
                 </div>
                 <div className="space-y-2 text-xs">
                   {catPie.map((item, idx) => (
@@ -725,7 +707,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2.5"
+            className="ld-frosted-surface flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2.5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -776,7 +758,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3"
+            className="ld-frosted-surface flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -826,7 +808,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2.5"
+            className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2.5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -892,7 +874,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         return (
           <section
             key={id}
-            className="flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2"
+            className="ld-frosted-surface flex-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-2"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -957,7 +939,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
             whileTap={BUTTON_TAP}
             type="button"
             onClick={() => openAddTx('income')}
-            className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-success)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-success-fg)] hover:opacity-90 cursor-pointer"
+            className="ld-glass-semantic inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-success)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-success-fg)] hover:opacity-90 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Cash
@@ -966,7 +948,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
             whileTap={BUTTON_TAP}
             type="button"
             onClick={() => openAddTx('expense')}
-            className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-error)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-error-fg)] hover:opacity-90 cursor-pointer"
+            className="ld-glass-semantic inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-error)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-error-fg)] hover:opacity-90 cursor-pointer"
           >
             <ArrowUpRight className="h-3.5 w-3.5" />
             Remove Cash
@@ -975,7 +957,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
             type="button"
             onClick={() => setSettingsModalOpen(true)}
             aria-label="Options"
-            className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            className="ld-frosted-control inline-flex min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
             title="Money settings & overview layout"
           >
             <Settings2 className="h-3.5 w-3.5" />
@@ -1002,10 +984,8 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
               {t.icon}
               {t.label}
               {active && (
-                <motion.span
-                  layoutId={prefersReduced ? undefined : 'money-tab-underline'}
-                  transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                  className="absolute inset-x-1 -bottom-[1px] h-0.5 rounded-full bg-[var(--accent-primary)]"
+                <span
+                  className="absolute inset-x-1 -bottom-[1px] h-0.5 rounded-full bg-[var(--accent-primary)] transition-opacity duration-150"
                   aria-hidden="true"
                 />
               )}
@@ -1210,7 +1190,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
       {/* TRANSACTIONS */}
       {activeTab === 'transactions' && (
         <div className="space-y-4">
-          <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3">
+          <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <div className="relative lg:col-span-2">
                 <Search className="h-3.5 w-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1313,11 +1293,11 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
           </section>
 
           {filteredTxs.length === 0 ? (
-            <section className="rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center text-xs text-[var(--text-secondary)]">
+            <section className="ld-frosted-surface rounded-xl border border-dashed border-[var(--input-border)] bg-[var(--surface-card)] p-10 text-center text-xs text-[var(--text-secondary)]">
               No transactions match your current filters.
             </section>
           ) : (
-            <div className="divide-y divide-[var(--border-muted)] rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
+            <div className="ld-frosted-surface divide-y divide-[var(--border-muted)] rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
               {filteredTxs.slice(0, visibleTxLimit).map((tx) => {
                 const acc = accountMap.get(tx.accountId);
                 const toAcc = tx.toAccountId ? accountMap.get(tx.toAccountId) : null;
@@ -1325,7 +1305,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                 return (
                   <div
                     key={tx.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-[var(--surface-hover)]"
+                    className="ld-list-item flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-[var(--surface-hover)]"
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <input

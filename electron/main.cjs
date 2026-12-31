@@ -51,8 +51,23 @@ async function isServerAlreadyRunning() {
   }
 }
 
+function getAppIconPath() {
+  const candidates = [
+    path.join(app.getAppPath(), 'dist', 'favicon.ico'),
+    path.join(__dirname, '..', 'dist', 'favicon.ico'),
+    path.join(__dirname, '..', 'public', 'favicon.ico'),
+    path.join(app.getAppPath(), 'dist', 'icons', 'icon-256x256.png'),
+    path.join(__dirname, '..', 'public', 'icons', 'icon-256x256.png'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 async function waitForServer(timeoutMs = 30000) {
   const started = Date.now();
+  let delayMs = 80;
   while (Date.now() - started < timeoutMs) {
     try {
       const r = await fetch(`${BASE_URL}/api/health`);
@@ -63,7 +78,8 @@ async function waitForServer(timeoutMs = 30000) {
     if (serverProcess && serverProcess.exitCode !== null) {
       throw new Error('The LifeDesk local service stopped unexpectedly.');
     }
-    await wait(350);
+    await wait(delayMs);
+    delayMs = Math.min(250, Math.round(delayMs * 1.4));
   }
   throw new Error('LifeDesk local service did not become ready in time.');
 }
@@ -222,6 +238,11 @@ function floatingHtml(payload, initialState) {
     shadow: '0 18px 42px -12px rgba(0,0,0,.55)',
   };
   const tokens = theme.tokens || {};
+  const uiMaterial =
+    theme.uiMaterial === 'liquid-glass' || theme.uiMaterial === 'frosted-glass'
+      ? theme.uiMaterial
+      : 'default';
+  const themeMode = theme.effective === 'light' ? 'light' : 'dark';
   const vars = Object.entries(tokens)
     .filter(([k, v]) => /^--[a-z0-9-]+$/i.test(k) && typeof v === 'string')
     .map(([k, v]) => `${k}:${v}`)
@@ -397,10 +418,146 @@ function floatingHtml(payload, initialState) {
   .circle-secondary:hover {
     background: var(--surface-hover, rgba(148,163,184,0.28));
   }
+  .shell[data-ui-material="liquid-glass"] {
+    background-color: var(--ld-liquid-floating-bg, var(--surface-card));
+    background-image:
+      radial-gradient(120% 70% at 14% 0%, var(--ld-liquid-caustic, rgba(255,255,255,0.12)) 0%, transparent 56%),
+      radial-gradient(90% 62% at 92% 100%, var(--ld-liquid-tint-soft, transparent) 0%, transparent 66%),
+      linear-gradient(160deg, var(--ld-liquid-sheen-top, transparent) 0%, var(--ld-liquid-sheen-mid, transparent) 30%, transparent 62%, var(--ld-liquid-tint-secondary, transparent) 100%);
+    border-color: var(--ld-liquid-border, var(--border-muted));
+    backdrop-filter: blur(22px) saturate(185%) brightness(1.03);
+    -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.03);
+    box-shadow:
+      inset 0 1px 0 var(--ld-liquid-specular, rgba(255,255,255,0.26)),
+      inset 1px 0 0 var(--ld-liquid-edge-side, rgba(255,255,255,0.14)),
+      inset 0 -1px 0 var(--ld-liquid-refract-bottom, rgba(255,255,255,0.12)),
+      inset 0 0 0 1px var(--ld-liquid-inner-rim, rgba(255,255,255,0.08)),
+      0 10px 26px rgba(0, 0, 0, 0.34);
+  }
+  .shell[data-ui-material="liquid-glass"] .circle-primary {
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.05) 48%, transparent 100%);
+    border-color: rgba(255,255,255,0.28);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -1px 0 rgba(0,0,0,0.14), 0 6px 16px -4px var(--ld-liquid-accent-rim, rgba(0,0,0,0.35));
+  }
+  .shell[data-ui-material="liquid-glass"] .circle-secondary {
+    background-color: var(--ld-liquid-control-bg, var(--surface-elevated));
+    background-image: linear-gradient(180deg, var(--ld-liquid-sheen-top, transparent) 0%, transparent 72%);
+    border-color: var(--ld-liquid-border, var(--border-muted));
+    box-shadow: inset 0 1px 0 var(--ld-liquid-specular, rgba(255,255,255,0.2));
+  }
+  .shell[data-ui-material="frosted-glass"] {
+    background-color: var(--ld-frosted-floating-bg, var(--surface-card));
+    background-image: none;
+    border-color: var(--ld-frosted-border, var(--border-muted));
+    backdrop-filter: blur(32px) saturate(114%) brightness(1.015);
+    -webkit-backdrop-filter: blur(32px) saturate(114%) brightness(1.015);
+    box-shadow: inset 0 0 0 1px var(--ld-frosted-inner-edge, rgba(255,255,255,0.06)), 0 8px 22px rgba(0, 0, 0, 0.24);
+  }
+  .shell[data-ui-material="frosted-glass"] .circle-primary {
+    background-image: none;
+    border-color: rgba(255,255,255,0.18);
+    box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.24);
+  }
+  .shell[data-ui-material="frosted-glass"] .circle-secondary {
+    background-color: var(--ld-frosted-control-bg, var(--surface-elevated));
+    background-image: none;
+    border-color: var(--ld-frosted-border, var(--border-muted));
+  }
+  .shell[data-ui-material="liquid-glass"] .time {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    filter:
+      drop-shadow(0 1.25px 0 color-mix(in srgb, currentColor 52%, rgba(2, 6, 23, 0.34)))
+      drop-shadow(0 3px 4px rgba(15, 23, 42, 0.18))
+      drop-shadow(0 8px 14px color-mix(in srgb, currentColor 16%, rgba(15, 23, 42, 0.14)));
+  }
+  .shell[data-theme="dark"][data-ui-material="liquid-glass"] .time {
+    filter:
+      drop-shadow(0 1.25px 0 color-mix(in srgb, currentColor 44%, rgba(0, 0, 0, 0.84)))
+      drop-shadow(0 3px 5px rgba(0, 0, 0, 0.48))
+      drop-shadow(0 9px 16px color-mix(in srgb, currentColor 22%, rgba(0, 0, 0, 0.52)));
+  }
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .shell[data-ui-material="liquid-glass"] .time {
+      background-image:
+        radial-gradient(
+          118% 64% at 28% 8%,
+          rgba(255, 255, 255, 0.62) 0%,
+          rgba(255, 255, 255, 0.22) 32%,
+          transparent 58%
+        ),
+        linear-gradient(
+          152deg,
+          rgba(255, 255, 255, 0.44) 0%,
+          rgba(255, 255, 255, 0.14) 22%,
+          transparent 44%,
+          rgba(255, 255, 255, 0.08) 84%,
+          rgba(2, 6, 23, 0.28) 100%
+        ),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, currentColor 66%, rgba(255, 255, 255, 0.34)) 0%,
+          color-mix(in srgb, currentColor 84%, rgba(255, 255, 255, 0.14)) 24%,
+          color-mix(in srgb, currentColor 78%, transparent) 52%,
+          color-mix(in srgb, currentColor 94%, rgba(2, 6, 23, 0.18)) 78%,
+          color-mix(in srgb, currentColor 100%, rgba(2, 6, 23, 0.36)) 100%
+        );
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      -webkit-text-stroke: 0;
+      padding-inline: 0.04em;
+      margin-inline: -0.04em;
+    }
+    .shell[data-theme="dark"][data-ui-material="liquid-glass"] .time {
+      background-image:
+        radial-gradient(
+          118% 66% at 28% 8%,
+          rgba(255, 255, 255, 0.72) 0%,
+          rgba(255, 255, 255, 0.26) 30%,
+          transparent 56%
+        ),
+        linear-gradient(
+          152deg,
+          rgba(255, 255, 255, 0.5) 0%,
+          rgba(255, 255, 255, 0.16) 22%,
+          transparent 44%,
+          rgba(255, 255, 255, 0.12) 84%,
+          rgba(0, 0, 0, 0.34) 100%
+        ),
+        linear-gradient(
+          180deg,
+          color-mix(in srgb, #ffffff 54%, currentColor 46%) 0%,
+          color-mix(in srgb, #ffffff 22%, currentColor 78%) 22%,
+          color-mix(in srgb, currentColor 82%, transparent) 52%,
+          color-mix(in srgb, currentColor 90%, rgba(0, 0, 0, 0.28)) 78%,
+          color-mix(in srgb, currentColor 54%, rgba(0, 0, 0, 0.56)) 100%
+        );
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      -webkit-text-stroke: 0;
+    }
+  }
+  .shell[data-ui-material="frosted-glass"] .time {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    filter: none;
+    -webkit-text-fill-color: currentColor;
+    -webkit-text-stroke: 0;
+    text-shadow:
+      0 1px 1px rgba(15, 23, 42, 0.09),
+      0 2px 6px rgba(15, 23, 42, 0.06);
+  }
+  .shell[data-theme="dark"][data-ui-material="frosted-glass"] .time {
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.44),
+      0 3px 10px rgba(0, 0, 0, 0.28);
+  }
 </style>
 </head>
 <body>
-  <main class="shell" id="shell" style="${vars}" data-kind="${esc(state.kind || 'timer')}" data-completed="${state.completed ? 'true' : 'false'}">
+  <main class="shell" id="shell" style="${vars}" data-theme="${themeMode}" data-ui-material="${uiMaterial}" data-kind="${esc(state.kind || 'timer')}" data-completed="${state.completed ? 'true' : 'false'}">
     <header class="top">
       <button class="icon-btn" id="return" type="button" title="Return to LifeDesk" aria-label="Return to LifeDesk">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 15l-2 2m0 0h3.5M7 17v-3.5"/><path d="M15 9l2-2m0 0h-3.5M17 7v3.5"/></svg>
@@ -616,6 +773,12 @@ function floatingHtml(payload, initialState) {
         });
         window.lifedeskFloating.onTheme(function (t) {
           if (!t || !t.tokens) return;
+          if (t.effective === 'light' || t.effective === 'dark') {
+            shell.setAttribute('data-theme', t.effective);
+          }
+          if (t.uiMaterial === 'liquid-glass' || t.uiMaterial === 'frosted-glass' || t.uiMaterial === 'default') {
+            shell.setAttribute('data-ui-material', t.uiMaterial);
+          }
           Object.entries(t.tokens).forEach(function (pair) {
             shell.style.setProperty(pair[0], pair[1]);
           });
@@ -634,6 +797,7 @@ function createMainWindow() {
     mainWindow.focus();
     return;
   }
+  const appIcon = getAppIconPath();
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -641,6 +805,7 @@ function createMainWindow() {
     minHeight: 680,
     show: false,
     title: 'LifeDesk',
+    ...(appIcon ? { icon: appIcon } : {}),
     backgroundColor: '#FDFBF7',
     autoHideMenuBar: true,
     webPreferences: {
@@ -799,6 +964,7 @@ ipcMain.handle('lifedesk:open-floating', (_event, payload) => {
     height
   );
 
+  const appIcon = getAppIconPath();
   const win = new BrowserWindow({
     x: startPos.x,
     y: startPos.y,
@@ -819,6 +985,7 @@ ipcMain.handle('lifedesk:open-floating', (_event, payload) => {
     alwaysOnTop: true,
     show: false,
     skipTaskbar: false,
+    ...(appIcon ? { icon: appIcon } : {}),
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'floating-preload.cjs'),

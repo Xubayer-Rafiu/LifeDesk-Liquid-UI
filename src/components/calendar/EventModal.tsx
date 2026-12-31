@@ -477,10 +477,9 @@ export const EventModal: React.FC<EventModalProps> = ({
             }`}
           >
             {!isBirthday && (
-              <motion.span
-                layoutId="event-type-pill"
-                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm"
+              <span
+                className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
+                aria-hidden="true"
               />
             )}
             <Calendar className="h-3.5 w-3.5" />
@@ -498,10 +497,9 @@ export const EventModal: React.FC<EventModalProps> = ({
             }`}
           >
             {isBirthday && (
-              <motion.span
-                layoutId="event-type-pill"
-                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm"
+              <span
+                className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
+                aria-hidden="true"
               />
             )}
             <Cake className="h-3.5 w-3.5" />

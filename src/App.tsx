@@ -101,18 +101,11 @@ import {
 } from './lib/datetime';
 import { isValidDateString, isValidTimeString } from './lib/inputValidation';
 import {
-  clearCachedGoogleToken,
-  initGoogleAuth,
-  signInWithGoogleCalendar,
-  signOutGoogleCalendar,
-} from './lib/googleCalendar';
-import {
   broadcastWorkspaceUpdate,
   buildPendingEventChange,
   resolveConflictPayload,
-  runGoogleCalendarSync,
   subscribeCrossTabSync,
-} from './lib/syncEngine';
+} from './lib/crossTabSync';
 import {
   NearbyProgressEvent,
   announceLocalRelayPresence,
@@ -216,7 +209,6 @@ const SettingsModule = lazy(() =>
 );
 import { GlobalSearchModal } from './components/common/GlobalSearchModal';
 import { AlertModal } from './components/common/AlertModal';
-import { PWAInstallButton } from './components/common/PWAInstallButton';
 import { UpdateBanner } from './components/common/UpdateBanner';
 import { ThemeSegmentedSwitch } from './components/common/ThemeSegmentedSwitch';
 import { ConflictResolverModal } from './components/sync/ConflictResolverModal';
@@ -380,6 +372,7 @@ export default function App() {
   financeRecurringRef.current = financeRecurring;
   const wallpaperAssetsRef = useRef<WallpaperAsset[]>([]);
   wallpaperAssetsRef.current = wallpaperAssets;
+  const sidebarPointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const lifeAreasRef = useRef<LifeArea[]>([]);
   lifeAreasRef.current = lifeAreas;
   const lifeGoalsRef = useRef<LifeGoal[]>([]);
@@ -416,6 +409,7 @@ export default function App() {
   const prevOnlineDeviceIdsRef = useRef<Set<string>>(new Set());
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const quickAddRef = useRef<HTMLDivElement | null>(null);
+  const routeStageRef = useRef<HTMLDivElement>(null);
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -604,19 +598,8 @@ export default function App() {
     };
   }, [reloadFromDb]);
 
-  // Google Calendar OAuth listener (access token remains strictly in memory)
-  useEffect(() => {
-    return initGoogleAuth(
-      (user) => {
-        setGoogleConnected(true);
-        setGoogleUserEmail(user.email || 'Google Account');
-      },
-      () => {
-        setGoogleConnected(false);
-        setGoogleUserEmail(null);
-      }
-    );
-  }, []);
+  // Google Calendar OAuth tokens are strictly in memory and never persist across reloads;
+  // firebase/auth is lazily loaded on explicit sign-in or inside Settings → Integrations.
 
   // Track online/offline state cleanly
   useEffect(() => {
@@ -649,7 +632,7 @@ export default function App() {
 
   useEffect(() => {
     const onResize = () => setIsMobileViewport(window.innerWidth < 768);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
@@ -668,7 +651,7 @@ export default function App() {
       settings.uiMaterial ?? 'default'
     );
     setEffectiveTheme(resolved);
-    syncFloatingWindowsTheme(resolved, settings.customPalettes);
+    syncFloatingWindowsTheme(resolved, settings.customPalettes, settings.uiMaterial ?? 'default');
     if (settings.theme !== 'system') return;
     return subscribeSystemTheme(() => {
       const next = applyDeepElectricTheme(
@@ -679,9 +662,33 @@ export default function App() {
         settingsRef.current.uiMaterial ?? 'default'
       );
       setEffectiveTheme(next);
-      syncFloatingWindowsTheme(next, settingsRef.current.customPalettes);
+      syncFloatingWindowsTheme(
+        next,
+        settingsRef.current.customPalettes,
+        settingsRef.current.uiMaterial ?? 'default'
+      );
     });
   }, [settings.theme, settings.uiZoom, settings.customPalettes, settings.themeCustomization, settings.uiMaterial]);
+
+  const shouldIgnoreSidebarToggle = useCallback((target: EventTarget | null, e?: React.MouseEvent) => {
+    const el = target as HTMLElement | null;
+    if (!el) return true;
+    if (
+      el.closest(
+        'button, a, input, select, textarea, label, [role="button"], [role="switch"], [role="tab"], [role="menuitem"], [data-no-sidebar-toggle]'
+      )
+    ) {
+      return true;
+    }
+    const sel = window.getSelection?.();
+    if (sel && sel.toString().trim().length > 0) return true;
+    const down = sidebarPointerDownRef.current;
+    sidebarPointerDownRef.current = null;
+    if (e && down && (Math.abs(e.clientX - down.x) > 6 || Math.abs(e.clientY - down.y) > 6)) {
+      return true;
+    }
+    return false;
+  }, []);
 
   const scrollMainToTop = useCallback(() => {
     mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -890,6 +897,7 @@ export default function App() {
       try {
         const latestQueue = await getPendingSyncChanges();
         const calId = settingsRef.current.selectedGoogleCalendarId || 'primary';
+        const { runGoogleCalendarSync } = await import('./lib/syncEngine');
         const outcome = await runGoogleCalendarSync(
           eventsRef.current,
           latestQueue,
@@ -915,6 +923,7 @@ export default function App() {
         await refreshSyncMeta();
 
         if (outcome.errorMessage === 'AUTH_REQUIRED') {
+          const { clearCachedGoogleToken } = await import('./lib/googleCalendar');
           clearCachedGoogleToken();
           setGoogleConnected(false);
           updateSettings({ syncLastError: 'Google session expired. Sign in again to sync.' });
@@ -1001,6 +1010,7 @@ export default function App() {
   ]);
 
   const handleGoogleSignIn = useCallback(async () => {
+    const { signInWithGoogleCalendar } = await import('./lib/googleCalendar');
     const { user } = await signInWithGoogleCalendar();
     setGoogleConnected(true);
     setGoogleUserEmail(user.email || 'Google Account');
@@ -1012,6 +1022,7 @@ export default function App() {
   }, [runSyncNow, showSyncNotice]);
 
   const handleGoogleSignOut = useCallback(async () => {
+    const { signOutGoogleCalendar } = await import('./lib/googleCalendar');
     await signOutGoogleCalendar();
     setGoogleConnected(false);
     setGoogleUserEmail(null);
@@ -1194,13 +1205,18 @@ export default function App() {
       }
     };
 
-    void pingPresence();
+    if (!document.hidden) void pingPresence();
     const id = window.setInterval(() => {
-      void pingPresence();
+      if (!document.hidden) void pingPresence();
     }, 30000);
+    const onVisibility = () => {
+      if (!document.hidden) void pingPresence();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       cancelled = true;
       window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [hydrated, pairedDevices, online, executeNearbySync]);
 
@@ -2482,6 +2498,52 @@ export default function App() {
     triggerAlert,
   ]);
 
+  // Gently preload secondary route chunks during idle time after startup so opening heavy
+  // sections (Study Tracker, Settings, Calendar, Notes, Money) never pauses on lazy fetch.
+  useEffect(() => {
+    if (!hydrated) return;
+    const routesToWarm: AppRoute[] = [
+      'study',
+      'settings',
+      'calendar',
+      'notes',
+      'money',
+      'clock',
+      'habits',
+      'calculator',
+    ];
+    let idx = 0;
+    let timerId: number | null = null;
+    let idleId: number | null = null;
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const scheduleNext = () => {
+      if (idx >= routesToWarm.length) return;
+      const run = () => {
+        if (idx < routesToWarm.length) {
+          prefetchRoute(routesToWarm[idx++]);
+          timerId = window.setTimeout(scheduleNext, 120);
+        }
+      };
+      if (typeof w.requestIdleCallback === 'function') {
+        idleId = w.requestIdleCallback(run, { timeout: 1200 });
+      } else {
+        timerId = window.setTimeout(run, 180);
+      }
+    };
+
+    timerId = window.setTimeout(scheduleNext, 450);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleId !== null && typeof w.cancelIdleCallback === 'function') {
+        w.cancelIdleCallback(idleId);
+      }
+    };
+  }, [hydrated]);
+
   const handleDismissAlert = () => {
     stopAlarmLoop();
     stopVibration();
@@ -2634,11 +2696,18 @@ export default function App() {
   const openNearbySettings = () => {
     setRoute('settings');
     setMobileMenuOpen(false);
-    setTimeout(() => {
-      document
-        .getElementById('nearby-sync-section')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 150);
+    window.setTimeout(() => {
+      const target = document.getElementById('nearby-sync-section');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.setTimeout(() => {
+          document
+            .getElementById('nearby-sync-section')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+    }, 100);
   };
 
   const routeLabel = ROUTE_LABELS[route] || 'Dashboard';
@@ -2696,7 +2765,15 @@ export default function App() {
 
       {/* Desktop Sidebar */}
       <aside
-        className={`ld-sidebar relative z-20 hidden md:flex h-full shrink-0 flex-col border-r border-[var(--border-muted)] bg-[var(--sidebar-background)] ld-surface transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        onPointerDown={(e) => {
+          sidebarPointerDownRef.current = { x: e.clientX, y: e.clientY };
+        }}
+        onClick={(e) => {
+          if (shouldIgnoreSidebarToggle(e.target, e)) return;
+          updateSettings({ sidebarCollapsed: !settings.sidebarCollapsed });
+        }}
+        title={settings.sidebarCollapsed ? 'Click empty space to expand sidebar' : 'Click empty space to collapse sidebar'}
+        className={`ld-sidebar relative z-20 hidden md:flex h-full shrink-0 flex-col border-r border-[var(--border-muted)] bg-[var(--sidebar-background)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
           settings.sidebarCollapsed ? 'w-[68px]' : 'w-60'
         }`}
       >
@@ -2720,8 +2797,11 @@ export default function App() {
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
           >
             <img
-              src="/assets/aistudio/Nwe_Logo_43f984c6.png"
+              src="/icons/icon-128x128.png"
               alt="LifeDesk"
+              width={28}
+              height={28}
+              decoding="async"
               className="h-7 w-7 rounded-lg shrink-0 object-contain"
             />
             {!settings.sidebarCollapsed && (
@@ -2771,10 +2851,9 @@ export default function App() {
                   }`}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="ld-desktop-nav-pill"
-                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                      className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40"
+                    <span
+                      className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40 transition-opacity duration-150"
+                      aria-hidden="true"
                     />
                   )}
                   <span className={`relative z-10 shrink-0 flex items-center justify-center ${active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`}>
@@ -2850,7 +2929,6 @@ export default function App() {
             isDarkActive={isDarkActive}
             onChange={(theme) => updateSettings({ theme })}
             collapsed={settings.sidebarCollapsed}
-            layoutId="ld-desktop-theme-pill"
           />
 
           <button
@@ -2869,22 +2947,14 @@ export default function App() {
             }`}
           >
             {route === 'settings' && (
-              <motion.span
-                layoutId="ld-desktop-nav-pill"
-                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40"
+              <span
+                className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40 transition-opacity duration-150"
+                aria-hidden="true"
               />
             )}
             <SettingsIcon className={`relative z-10 h-4 w-4 shrink-0 ${route === 'settings' ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`} />
             {!settings.sidebarCollapsed && <span className="relative z-10">Settings</span>}
           </button>
-
-          <PWAInstallButton
-            compact={settings.sidebarCollapsed}
-            className={`ld-glass-control flex h-9 w-full items-center gap-2.5 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-elevated)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer ${
-              settings.sidebarCollapsed ? 'justify-center px-0' : 'px-3'
-            }`}
-          />
         </div>
       </aside>
 
@@ -2906,14 +2976,24 @@ export default function App() {
             animate={{ opacity: 1, x: 0 }}
             exit={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '-100%' }}
             transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
-            className="ld-mobile-drawer flex h-full w-64 flex-col bg-[var(--sidebar-background)] border-r border-[var(--border-muted)] p-3 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="ld-mobile-drawer flex h-full w-64 flex-col bg-[var(--sidebar-background)] border-r border-[var(--border-muted)] p-3 shadow-2xl cursor-pointer"
+            onPointerDown={(e) => {
+              sidebarPointerDownRef.current = { x: e.clientX, y: e.clientY };
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (shouldIgnoreSidebarToggle(e.target, e)) return;
+              setMobileMenuOpen(false);
+            }}
           >
             <div className="flex items-center justify-between px-2 py-2 border-b border-[var(--border-muted)]">
               <div className="flex items-center gap-2.5">
                 <img
-                  src="/assets/aistudio/Nwe_Logo_43f984c6.png"
+                  src="/icons/icon-128x128.png"
                   alt="LifeDesk"
+                  width={28}
+                  height={28}
+                  decoding="async"
                   className="h-7 w-7 rounded-lg object-contain"
                 />
                 <span className="font-display text-base font-bold text-[var(--text-primary)]">
@@ -2952,10 +3032,9 @@ export default function App() {
                       }`}
                     >
                       {active && (
-                        <motion.span
-                          layoutId="ld-mobile-nav-pill"
-                          transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                          className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40"
+                        <span
+                          className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40 transition-opacity duration-150"
+                          aria-hidden="true"
                         />
                       )}
                       <span className={`relative z-10 shrink-0 flex items-center justify-center ${active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`}>
@@ -3000,7 +3079,6 @@ export default function App() {
                 value={settings.theme}
                 isDarkActive={isDarkActive}
                 onChange={(theme) => updateSettings({ theme })}
-                layoutId="ld-mobile-theme-pill"
               />
               <button
                 type="button"
@@ -3013,7 +3091,6 @@ export default function App() {
                 <SettingsIcon className="h-4 w-4" />
                 <span>Settings</span>
               </button>
-              <PWAInstallButton className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--input-border)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]" />
             </div>
           </motion.aside>
         </motion.div>
@@ -3044,8 +3121,11 @@ export default function App() {
               <Menu className="h-5 w-5" />
             </button>
             <img
-              src="/assets/aistudio/Nwe_Logo_43f984c6.png"
+              src="/icons/icon-128x128.png"
               alt="LifeDesk"
+              width={24}
+              height={24}
+              decoding="async"
               onClick={scrollMainToTop}
               className="h-6 w-6 rounded-md md:hidden shrink-0 object-contain cursor-pointer"
             />
@@ -3224,17 +3304,26 @@ export default function App() {
             }
           >
           <motion.div
+            ref={routeStageRef}
             key={route}
             initial={
               prefersReduced
                 ? false
                 : isFullPageRoute
-                ? { opacity: 0.92 }
-                : { opacity: 0.9, y: 4 }
+                ? { opacity: 0.94 }
+                : { opacity: 0.92, y: 5 }
             }
             animate={isFullPageRoute ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            transition={prefersReduced ? { duration: 0 } : { duration: 0.14, ease: EASE_APPLE }}
-            className={isFullPageRoute ? 'flex flex-1 min-h-0 w-full flex-col overflow-hidden' : undefined}
+            transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+            onAnimationStart={() => {
+              routeStageRef.current?.classList.add('ld-route-transitioning');
+            }}
+            onAnimationComplete={() => {
+              routeStageRef.current?.classList.remove('ld-route-transitioning');
+            }}
+            className={`ld-route-stage ${
+              isFullPageRoute ? 'flex flex-1 min-h-0 w-full flex-col overflow-hidden' : ''
+            }`}
           >
               {route === 'dashboard' && (
                 <DashboardModule
@@ -3503,11 +3592,9 @@ export default function App() {
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId="mobile-nav-indicator"
-                    transition={SPRING_SNAPPY}
+                  <span
                     aria-hidden="true"
-                    className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)]"
+                    className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)] transition-opacity duration-150"
                   />
                 )}
                 <span className="relative flex items-center justify-center">{item.icon}</span>
@@ -3530,11 +3617,9 @@ export default function App() {
             }`}
           >
             {!isRouteInBottomNav && (
-              <motion.span
-                layoutId="mobile-nav-indicator"
-                transition={SPRING_SNAPPY}
+              <span
                 aria-hidden="true"
-                className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)]"
+                className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)] transition-opacity duration-150"
               />
             )}
             <span className="relative flex items-center justify-center">

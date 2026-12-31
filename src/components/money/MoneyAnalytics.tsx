@@ -123,7 +123,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
 
   if (transactions.length === 0 && accounts.length === 0) {
     return (
-      <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-10 text-center text-xs text-[var(--text-secondary)]">
+      <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-10 text-center text-xs text-[var(--text-secondary)]">
         Add your first financial account and transaction to see live charts, spending trends, and reports. No fabricated sample data is shown.
       </section>
     );
@@ -140,10 +140,10 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
     <div className="space-y-5">
       {/* Period Comparison KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
           <p className="text-xs text-[var(--text-secondary)]">This Month Net Cash Flow</p>
           <p
-            className={`mt-1 font-mono tabular-nums text-xl font-bold ${
+            className={`ld-glass-num ld-glass-num-sm mt-1 font-mono tabular-nums text-xl font-bold ${
               thisMonthStats.net >= 0
                 ? 'text-[var(--color-success-text)]'
                 : 'text-[var(--color-error-text)]'
@@ -156,9 +156,9 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
           </p>
         </section>
 
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
           <p className="text-xs text-[var(--text-secondary)]">Income vs Last Month</p>
-          <p className="mt-1 font-mono tabular-nums text-xl font-bold text-[var(--text-primary)]">
+          <p className="ld-glass-num ld-glass-num-sm mt-1 font-mono tabular-nums text-xl font-bold text-[var(--text-primary)]">
             {incomeDelta >= 0 ? '+' : ''}
             {fmt(incomeDelta)}
           </p>
@@ -167,9 +167,9 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
           </p>
         </section>
 
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4">
           <p className="text-xs text-[var(--text-secondary)]">Spending vs Last Month</p>
-          <p className="mt-1 font-mono tabular-nums text-xl font-bold text-[var(--text-primary)]">
+          <p className="ld-glass-num ld-glass-num-sm mt-1 font-mono tabular-nums text-xl font-bold text-[var(--text-primary)]">
             {expenseDelta >= 0 ? '+' : ''}
             {fmt(expenseDelta)}
           </p>
@@ -183,7 +183,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
             Income vs Expenses (6 Months)
           </h3>
@@ -202,7 +202,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
           </div>
         </section>
 
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
             Monthly Cash Flow Trend
           </h3>
@@ -222,7 +222,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
           </div>
         </section>
 
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
             Spending by Category (This Month)
           </h3>
@@ -256,7 +256,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
           )}
         </section>
 
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
             Account Balance Distribution
           </h3>
@@ -286,7 +286,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
 
       {/* Budget Performance & Savings Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-3">
             Budget Performance (This Month)
           </h3>
@@ -311,7 +311,7 @@ export const MoneyAnalytics: React.FC<MoneyAnalyticsProps> = ({
           )}
         </section>
 
-        <section className="rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 space-y-3">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
             Savings & Category Comparison
           </h3>

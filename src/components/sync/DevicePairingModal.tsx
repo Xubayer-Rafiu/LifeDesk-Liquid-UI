@@ -294,10 +294,8 @@ export const DevicePairingModal: React.FC<DevicePairingModalProps> = ({
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId={prefersReduced ? undefined : 'pairing-tab-pill'}
-                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-                    className="absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-sm"
+                  <span
+                    className="absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
                     aria-hidden="true"
                   />
                 )}

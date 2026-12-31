@@ -228,12 +228,16 @@ export function EditableWidgetCard<TId extends string>({
 
   return (
     <motion.div
-      layout={prefersReduced ? false : 'position'}
+      layout={prefersReduced || !isEditing ? false : 'position'}
       transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
-      animate={{
-        scale: isBeingDragged ? 0.955 : isEditing ? 0.975 : 1,
-        opacity: isBeingDragged ? 0.45 : 1,
-      }}
+      animate={
+        isEditing
+          ? {
+              scale: isBeingDragged ? 0.955 : 0.975,
+              opacity: isBeingDragged ? 0.45 : 1,
+            }
+          : undefined
+      }
       draggable={isEditing}
       onDragStart={(e) => {
         const de = e as unknown as React.DragEvent<HTMLDivElement>;
