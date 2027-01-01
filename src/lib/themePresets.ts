@@ -15,6 +15,7 @@ import {
   normalizeCustomPalettes,
   normalizeHex,
 } from './themes';
+import { formatThemeTokensAsCss, paletteToThemeTokens } from './themeTokenConfig';
 
 export type ThemePresetGroup = 'app' | 'pikka';
 export type DarkPresetFilter = 'all' | 'app' | 'pikka';
@@ -892,20 +893,5 @@ export function formatPaletteAsCss(
   palette: CustomColorPalette
 ): string {
   const p = normalizeCustomPalette(palette, getDefaultPaletteForMode(mode));
-  const selector = mode === 'dark' ? '[data-theme="dark"], .dark' : ':root, [data-theme="light"]';
-  return `${selector} {
-  --app-background: ${p.appBackground};
-  --sidebar-background: ${p.sidebarBackground};
-  --topbar-background: ${p.topbarBackground};
-  --surface-card: ${p.surfaceCard};
-  --border-muted: ${p.borderMuted};
-  --accent-primary: ${p.accentPrimary};
-  --accent-secondary: ${p.accentSecondary};
-  --accent-highlight: ${p.accentHighlight};
-  --text-primary: ${p.textPrimary};
-  --text-secondary: ${p.textSecondary};
-  --color-success: ${p.successColor};
-  --color-warning: ${p.warningColor};
-  --color-error: ${p.errorColor};
-}`;
+  return formatThemeTokensAsCss(mode, paletteToThemeTokens(p));
 }

@@ -9,9 +9,6 @@ import {
   ThemeMode,
 } from '../../types';
 import {
-  PALETTE_COLOR_DEFINITIONS,
-  PALETTE_COLOR_GROUPS,
-  PaletteColorDefinition,
   buildThemeTokenMap,
   getContrastRatio,
   isPaletteEqual,
@@ -30,9 +27,14 @@ import {
   resetModeTheme,
   resolvePalettesWithCustomization,
 } from '../../lib/themePresets';
+import {
+  THEME_TOKEN_BY_KEY,
+  ThemeTokenKey,
+  paletteToThemeTokens,
+} from '../../lib/themeTokenConfig';
 import { ThemePreviewCard } from './ThemePreviewCard';
+import { ThemeTokenInspector } from './ThemeTokenInspector';
 import { ThemePresetGrid } from './ThemePresetGrid';
-import { PaletteTokenCard } from './PaletteTokenCard';
 
 interface ThemePalettePanelProps {
   themeMode: ThemeMode;
@@ -46,13 +48,6 @@ interface ThemePalettePanelProps {
   onSwitchThemeMode: (mode: ThemeMode) => void;
   onStatus: (kind: 'ok' | 'error', text: string) => void;
 }
-
-const DEF_BY_KEY = PALETTE_COLOR_DEFINITIONS.reduce<
-  Record<keyof CustomColorPalette, PaletteColorDefinition>
->((acc, def) => {
-  acc[def.key] = def;
-  return acc;
-}, {} as Record<keyof CustomColorPalette, PaletteColorDefinition>);
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
@@ -90,11 +85,13 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
 }) => {
   const activeMode: 'light' | 'dark' = isDarkActive ? 'dark' : 'light';
   const [editingTheme, setEditingTheme] = useState<'light' | 'dark'>(activeMode);
+  const [selectedToken, setSelectedToken] = useState<ThemeTokenKey | null>('primaryAccent');
+  const [recentSwatches, setRecentSwatches] = useState<string[]>([]);
   const [copiedCss, setCopiedCss] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
-  // Local draft overrides while dragging so App state, localStorage, and IndexedDB
-  // are never flooded on every pointer-move frame.
+  // Local draft overrides while dragging native color picker so App state, localStorage,
+  // and IndexedDB are never flooded on every pointer-move frame.
   const [draftOverrides, setDraftOverrides] = useState<Partial<CustomColorPalette>>({});
   const draftOverridesRef = useRef<Partial<CustomColorPalette>>({});
   draftOverridesRef.current = draftOverrides;
@@ -122,25 +119,12 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     () => resolvePalettesWithCustomization(savedCustomization, rawSavedPalettes),
     [savedCustomization, rawSavedPalettes]
   );
-  const defaultPalette =
+  const modeDefaultPalette =
     editingTheme === 'dark' ? DEFAULT_DARK_COLOR_PALETTE : DEFAULT_LIGHT_COLOR_PALETTE;
 
   const currentPalette = useMemo<CustomColorPalette>(
     () => ({ ...savedPalettes[editingTheme], ...draftOverrides }),
     [savedPalettes, editingTheme, draftOverrides]
-  );
-
-  const previewPalettes = useMemo<CustomThemePalettes>(
-    () => ({
-      light: editingTheme === 'light' ? currentPalette : savedPalettes.light,
-      dark: editingTheme === 'dark' ? currentPalette : savedPalettes.dark,
-    }),
-    [editingTheme, currentPalette, savedPalettes]
-  );
-
-  const isDefaultPalette = useMemo(
-    () => isPaletteEqual(currentPalette, defaultPalette),
-    [currentPalette, defaultPalette]
   );
 
   const modePresets = useMemo(() => getPresetsForMode(editingTheme), [editingTheme]);
@@ -152,6 +136,33 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     () => getPresetById(savedCustomization[editingTheme].activePresetId, editingTheme),
     [savedCustomization, editingTheme]
   );
+
+  // Baseline colors reflect the active preset (or mode default) so per-token reset compares
+  // cleanly against the preset, while "Reset to Default" restores the mode default theme.
+  const baselinePalette = basePreset?.colors ?? modeDefaultPalette;
+
+  const currentColors = useMemo(
+    () => paletteToThemeTokens(currentPalette),
+    [currentPalette]
+  );
+  const defaultColors = useMemo(
+    () => paletteToThemeTokens(baselinePalette),
+    [baselinePalette]
+  );
+
+  const previewPalettes = useMemo<CustomThemePalettes>(
+    () => ({
+      light: editingTheme === 'light' ? currentPalette : savedPalettes.light,
+      dark: editingTheme === 'dark' ? currentPalette : savedPalettes.dark,
+    }),
+    [editingTheme, currentPalette, savedPalettes]
+  );
+
+  const isModeDefaultPalette = useMemo(
+    () => isPaletteEqual(currentPalette, modeDefaultPalette),
+    [currentPalette, modeDefaultPalette]
+  );
+
   const isCustomPalette = matchingPreset === null;
 
   const previewTokens = useMemo(
@@ -161,7 +172,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
 
   const isPreviewingEditedMode = editingTheme === activeMode;
 
-  // Keep refs for stable card callbacks (prevents re-rendering all 13 cards while dragging)
+  // Refs for stable callbacks across dragging/selection interactions
   const savedPalettesRef = useRef(savedPalettes);
   savedPalettesRef.current = savedPalettes;
   const savedCustomizationRef = useRef(savedCustomization);
@@ -170,23 +181,26 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
   editingThemeRef.current = editingTheme;
   const activeModeRef = useRef(activeMode);
   activeModeRef.current = activeMode;
+  const defaultColorsRef = useRef(defaultColors);
+  defaultColorsRef.current = defaultColors;
   const onUpdateThemeRef = useRef(onUpdateTheme);
   onUpdateThemeRef.current = onUpdateTheme;
 
-  const handlePreviewColor = useCallback((key: keyof CustomColorPalette, rawHex: string) => {
+  const handlePreviewTokenColor = useCallback((tokenKey: ThemeTokenKey, rawHex: string) => {
+    const paletteKey = THEME_TOKEN_BY_KEY[tokenKey].paletteKey;
     const mode = editingThemeRef.current;
     const base = savedPalettesRef.current[mode];
-    const normalized = normalizeHex(rawHex, base[key]);
+    const normalized = normalizeHex(rawHex, base[paletteKey]);
 
     setDraftOverrides((prev) =>
-      prev[key] === normalized ? prev : { ...prev, [key]: normalized }
+      prev[paletteKey] === normalized ? prev : { ...prev, [paletteKey]: normalized }
     );
 
     if (mode === activeModeRef.current && typeof document !== 'undefined') {
       const merged: CustomColorPalette = {
         ...base,
         ...draftOverridesRef.current,
-        [key]: normalized,
+        [paletteKey]: normalized,
       };
       const nextPalettes: CustomThemePalettes = {
         light: mode === 'light' ? merged : savedPalettesRef.current.light,
@@ -200,13 +214,14 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     }
   }, []);
 
-  const handleCommitColor = useCallback((key: keyof CustomColorPalette, rawHex: string) => {
+  const handleCommitTokenColor = useCallback((tokenKey: ThemeTokenKey, rawHex: string) => {
+    const paletteKey = THEME_TOKEN_BY_KEY[tokenKey].paletteKey;
     const mode = editingThemeRef.current;
     const base = savedPalettesRef.current[mode];
-    const normalized = normalizeHex(rawHex, base[key]);
+    const normalized = normalizeHex(rawHex, base[paletteKey]);
     const updates: Partial<CustomColorPalette> = {
       ...draftOverridesRef.current,
-      [key]: normalized,
+      [paletteKey]: normalized,
     };
     const { palettes, customization } = applyColorOverridesToTheme(
       mode,
@@ -215,14 +230,18 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
       savedCustomizationRef.current
     );
     setDraftOverrides({});
+    setRecentSwatches((prev) =>
+      [normalized, ...prev.filter((item) => item !== normalized)].slice(0, 8)
+    );
     onUpdateThemeRef.current(palettes, customization);
   }, []);
 
-  const handleResetColor = useCallback(
-    (key: keyof CustomColorPalette, defaultValue: string) => {
-      handleCommitColor(key, defaultValue);
+  const handleResetToken = useCallback(
+    (tokenKey: ThemeTokenKey) => {
+      const resetHex = defaultColorsRef.current[tokenKey];
+      handleCommitTokenColor(tokenKey, resetHex);
     },
-    [handleCommitColor]
+    [handleCommitTokenColor]
   );
 
   const handleApplyPreset = useCallback(
@@ -298,9 +317,9 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
         : '#0F172A';
     const resolved =
       getContrastRatio(nextText, currentPalette.surfaceCard) >= 4.5 ? nextText : fallbackText;
-    handleCommitColor('textPrimary', resolved);
+    handleCommitTokenColor('textMain', resolved);
     onStatus('ok', 'Adjusted Main Text Color for crisp readability.');
-  }, [editingTheme, currentPalette.surfaceCard, handleCommitColor, onStatus]);
+  }, [editingTheme, currentPalette.surfaceCard, handleCommitTokenColor, onStatus]);
 
   const hasLowContrast = useMemo(() => {
     const cardContrast = getContrastRatio(currentPalette.textPrimary, currentPalette.surfaceCard);
@@ -354,7 +373,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
         </div>
 
         <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-          13 customizable tokens · Saved independently per mode
+          13 interactive tokens · Click canvas zones to inspect
         </span>
       </div>
 
@@ -413,66 +432,45 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
         </div>
       )}
 
-      {/* Part 1 — Sticky Live Preview */}
-      <ThemePreviewCard
-        mode={editingTheme}
-        palette={currentPalette}
-        tokens={previewTokens}
-        activePresetName={matchingPreset?.name ?? basePreset?.name ?? null}
-        isCustom={isCustomPalette}
-        isDefault={isDefaultPalette}
-        copiedCss={copiedCss}
-        onCopyCss={() => void handleCopyCss()}
-        onResetDefaults={handleRestoreModeDefaults}
-      />
+      {/* Split-Screen Live Canvas & Single-Token Inspector */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(310px,0.9fr)] gap-4 items-stretch">
+        <ThemePreviewCard
+          mode={editingTheme}
+          currentColors={currentColors}
+          defaultColors={defaultColors}
+          tokens={previewTokens}
+          selectedToken={selectedToken}
+          onSelectToken={setSelectedToken}
+          activePresetName={matchingPreset?.name ?? basePreset?.name ?? null}
+          isCustom={isCustomPalette}
+          isDefault={isModeDefaultPalette}
+          copiedCss={copiedCss}
+          onCopyCss={() => void handleCopyCss()}
+          onResetDefaults={handleRestoreModeDefaults}
+        />
 
-      {/* Part 2 — Preset Selection Grid */}
-      <ThemePresetGrid
-        presets={modePresets}
-        activePresetId={matchingPreset?.id ?? null}
-        isCustom={isCustomPalette}
-        onSelectPreset={handleApplyPreset}
-      />
+        <ThemeTokenInspector
+          mode={editingTheme}
+          selectedToken={selectedToken}
+          currentColors={currentColors}
+          defaultColors={defaultColors}
+          recentSwatches={recentSwatches}
+          onSelectToken={setSelectedToken}
+          onPreviewColor={handlePreviewTokenColor}
+          onCommitColor={handleCommitTokenColor}
+          onResetToken={handleResetToken}
+          onFixTextContrast={handleFixContrast}
+        />
+      </div>
 
-      {/* Parts 3 & 4 — Grouped Color Token Sections */}
-      <div className="space-y-6 pt-1">
-        {PALETTE_COLOR_GROUPS.map((group) => (
-          <section key={group.id} className="ld-perf-section space-y-3 border-t border-[var(--border-muted)] pt-5">
-            <div>
-              <h3 className="text-xs font-semibold tracking-tight text-[var(--text-primary)]">
-                {group.title}
-              </h3>
-              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                {group.subtitle}
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              {group.rows.map((rowKeys, rowIdx) => (
-                <div
-                  key={`${group.id}-row-${rowIdx}`}
-                  className={
-                    rowKeys.length === 3
-                      ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
-                      : 'grid grid-cols-1 sm:grid-cols-2 gap-3'
-                  }
-                >
-                  {rowKeys.map((key) => (
-                    <PaletteTokenCard
-                      key={key}
-                      def={DEF_BY_KEY[key]}
-                      value={currentPalette[key]}
-                      defaultValue={defaultPalette[key]}
-                      onPreview={handlePreviewColor}
-                      onCommit={handleCommitColor}
-                      onReset={handleResetColor}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-          </section>
-        ))}
+      {/* Preserved Preset Selection Grid */}
+      <div className="border-t border-[var(--border-muted)] pt-5">
+        <ThemePresetGrid
+          presets={modePresets}
+          activePresetId={matchingPreset?.id ?? null}
+          isCustom={isCustomPalette}
+          onSelectPreset={handleApplyPreset}
+        />
       </div>
     </div>
   );

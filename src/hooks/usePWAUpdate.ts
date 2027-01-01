@@ -40,6 +40,18 @@ function ensureRegistered() {
   }
   initialized = true;
 
+  // Packaged Electron serves bundled local assets directly; skip PWA Service Worker
+  // registration inside Electron so shutdown never stalls on SW teardown or stale caches.
+  if (window.electronAPI?.isElectron) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+      .catch(() => {
+        // ignore
+      });
+    return;
+  }
+
   try {
     updateSWFn = registerSW({
       immediate: true,
@@ -119,7 +131,12 @@ export function usePWAUpdate(): PWAUpdateState {
   }, []);
 
   const checkForUpdates = useCallback(async () => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    if (
+      typeof window === 'undefined' ||
+      window.electronAPI?.isElectron ||
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator)
+    ) {
       return 'unsupported' as const;
     }
     if (!navigator.onLine) {

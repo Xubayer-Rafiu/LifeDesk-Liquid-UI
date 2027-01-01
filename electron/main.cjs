@@ -4,13 +4,22 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 // Keep the established LifeDesk data directory across updates.
-app.setPath('userData', path.join(app.getPath('appData'), 'react-example'));
+const USER_DATA_DIR = path.join(app.getPath('appData'), 'react-example');
+app.setPath('userData', USER_DATA_DIR);
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.lifedesk.productivityhub');
+}
+
+const QUITTING_MARKER_PATH = path.join(USER_DATA_DIR, '.lifedesk-quitting');
 const PORT = Number(process.env.LIFEDESK_PORT || 3000);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 let serverProcess = null;
+let serverLogStream = null;
+let serverStartPromise = null;
 let ownsServerProcess = false;
 let mainWindow = null;
 let isQuitting = false;
+let forceExitTimer = null;
 
 const floatingWindows = new Map();
 const floatingStates = new Map();
@@ -18,18 +27,34 @@ const floatingDrags = new Map();
 let latestFloatingTheme = null;
 let lastFloatingBounds = null;
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    } else if (serverProcess || isServerAlreadyRunningSync()) {
-      createMainWindow();
+function markQuitting() {
+  try {
+    fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+    fs.writeFileSync(QUITTING_MARKER_PATH, String(Date.now()), 'utf8');
+  } catch {
+    // ignore
+  }
+}
+
+function clearQuittingMarker() {
+  try {
+    if (fs.existsSync(QUITTING_MARKER_PATH)) {
+      fs.unlinkSync(QUITTING_MARKER_PATH);
     }
-  });
+  } catch {
+    // ignore
+  }
+}
+
+function isPreviousInstanceQuitting() {
+  try {
+    if (!fs.existsSync(QUITTING_MARKER_PATH)) return false;
+    const raw = fs.readFileSync(QUITTING_MARKER_PATH, 'utf8').trim();
+    const ts = Number(raw);
+    return Number.isFinite(ts) && Date.now() - ts < 10000;
+  } catch {
+    return false;
+  }
 }
 
 function isServerAlreadyRunningSync() {
@@ -42,10 +67,12 @@ function wait(ms) {
 
 async function isServerAlreadyRunning() {
   try {
-    const r = await fetch(`${BASE_URL}/api/health`);
+    const r = await fetch(`${BASE_URL}/api/health`, {
+      signal: AbortSignal.timeout(1200),
+    });
     if (!r.ok) return false;
     const data = await r.json().catch(() => null);
-    return !data || data.app === 'lifedesk' || data.ok === true;
+    return Boolean(data && data.app === 'lifedesk');
   } catch {
     return false;
   }
@@ -70,7 +97,9 @@ async function waitForServer(timeoutMs = 30000) {
   let delayMs = 80;
   while (Date.now() - started < timeoutMs) {
     try {
-      const r = await fetch(`${BASE_URL}/api/health`);
+      const r = await fetch(`${BASE_URL}/api/health`, {
+        signal: AbortSignal.timeout(1200),
+      });
       if (r.ok) return;
     } catch {
       // retry until ready
@@ -84,17 +113,77 @@ async function waitForServer(timeoutMs = 30000) {
   throw new Error('LifeDesk local service did not become ready in time.');
 }
 
+function closeServerLog() {
+  if (serverLogStream) {
+    try {
+      serverLogStream.end();
+    } catch {
+      // ignore
+    }
+    serverLogStream = null;
+  }
+}
+
+function stopLocalServer() {
+  const proc = serverProcess;
+  const owned = ownsServerProcess;
+  serverProcess = null;
+  ownsServerProcess = false;
+
+  if (proc) {
+    try {
+      proc.stdout?.unpipe();
+      proc.stderr?.unpipe();
+      proc.stdout?.destroy();
+      proc.stderr?.destroy();
+    } catch {
+      // ignore
+    }
+    if (owned && proc.exitCode === null && !proc.killed) {
+      try {
+        proc.kill();
+      } catch {
+        // ignore
+      }
+      if (process.platform === 'win32' && proc.pid) {
+        try {
+          const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+            windowsHide: true,
+            stdio: 'ignore',
+            detached: true,
+          });
+          killer.unref();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    try {
+      proc.unref();
+    } catch {
+      // ignore
+    }
+  }
+
+  closeServerLog();
+}
+
 function startLocalServer() {
+  if (isServerAlreadyRunningSync()) return;
+  stopLocalServer();
+
   const bundle = app.isPackaged
     ? path.join(process.resourcesPath, 'server', 'server.cjs')
     : path.join(__dirname, '..', 'build', 'server.cjs');
   if (!fs.existsSync(bundle)) {
     throw new Error(`LifeDesk server bundle was not found: ${bundle}`);
   }
-  const logPath = path.join(app.getPath('userData'), 'server.log');
+  const logPath = path.join(USER_DATA_DIR, 'server.log');
   fs.mkdirSync(path.dirname(logPath), { recursive: true });
   const log = fs.createWriteStream(logPath, { flags: 'a' });
-  serverProcess = spawn(process.execPath, [bundle], {
+  serverLogStream = log;
+
+  const proc = spawn(process.execPath, [bundle], {
     env: {
       ...process.env,
       NODE_ENV: 'production',
@@ -105,12 +194,29 @@ function startLocalServer() {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  serverProcess = proc;
   ownsServerProcess = true;
-  serverProcess.stdout.pipe(log);
-  serverProcess.stderr.pipe(log);
-  serverProcess.on('error', (e) => log.write(`\nServer process error: ${e.stack || e}\n`));
-  serverProcess.on('exit', (code, signal) => {
-    log.write(`\nLifeDesk server exited: code=${code}, signal=${signal}\n`);
+  proc.stdout.pipe(log);
+  proc.stderr.pipe(log);
+  proc.on('error', (e) => {
+    try {
+      log.write(`\nServer process error: ${e.stack || e}\n`);
+    } catch {
+      // ignore
+    }
+  });
+  proc.on('exit', (code, signal) => {
+    if (serverProcess === proc) {
+      serverProcess = null;
+      ownsServerProcess = false;
+    }
+    try {
+      if (!log.writableEnded) {
+        log.write(`\nLifeDesk server exited: code=${code}, signal=${signal}\n`);
+      }
+    } catch {
+      // ignore
+    }
     if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showErrorBox(
         'LifeDesk service stopped',
@@ -118,6 +224,21 @@ function startLocalServer() {
       );
     }
   });
+}
+
+async function ensureLocalServerReady() {
+  if (serverStartPromise) return serverStartPromise;
+  serverStartPromise = (async () => {
+    if (!(await isServerAlreadyRunning())) {
+      startLocalServer();
+    }
+    await waitForServer();
+  })();
+  try {
+    await serverStartPromise;
+  } finally {
+    serverStartPromise = null;
+  }
 }
 
 function safeId(id) {
@@ -791,6 +912,7 @@ function floatingHtml(payload, initialState) {
 }
 
 function createMainWindow() {
+  if (isQuitting) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -798,7 +920,7 @@ function createMainWindow() {
     return;
   }
   const appIcon = getAppIconPath();
-  mainWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 980,
@@ -815,19 +937,81 @@ function createMainWindow() {
       sandbox: true,
     },
   });
-  mainWindow.once('ready-to-show', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.show();
-      // Keep any open floating timers pinned above the main window
-      for (const fw of floatingWindows.values()) {
-        pinFloatingOnTop(fw);
-      }
+  mainWindow = win;
+
+  let windowShown = false;
+  let loadRetryCount = 0;
+  let showFallbackTimer = null;
+  let retryTimer = null;
+
+  const showWindowSafely = () => {
+    if (windowShown || isQuitting || win.isDestroyed()) return;
+    windowShown = true;
+    if (showFallbackTimer) {
+      clearTimeout(showFallbackTimer);
+      showFallbackTimer = null;
+    }
+    win.show();
+    win.focus();
+    // Keep any open floating timers pinned above the main window
+    for (const fw of floatingWindows.values()) {
+      pinFloatingOnTop(fw);
+    }
+  };
+
+  showFallbackTimer = setTimeout(showWindowSafely, 3000);
+  win.once('ready-to-show', showWindowSafely);
+  win.webContents.once('did-finish-load', () => {
+    setTimeout(showWindowSafely, 120);
+  });
+
+  win.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, _validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || isQuitting || win.isDestroyed()) return;
+    if (loadRetryCount < 3) {
+      loadRetryCount += 1;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(async () => {
+        if (isQuitting || win.isDestroyed()) return;
+        try {
+          await ensureLocalServerReady();
+          if (!isQuitting && !win.isDestroyed()) {
+            void win.loadURL(BASE_URL);
+          }
+        } catch {
+          showWindowSafely();
+        }
+      }, 300 * loadRetryCount);
+    } else {
+      showWindowSafely();
     }
   });
-  mainWindow.on('closed', () => {
-    mainWindow = null;
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (isQuitting || win.isDestroyed() || details.reason === 'clean-exit') return;
+    setTimeout(() => {
+      if (!isQuitting && !win.isDestroyed()) {
+        void win.loadURL(BASE_URL);
+      }
+    }, 250);
   });
-  mainWindow.loadURL(BASE_URL);
+
+  win.on('closed', () => {
+    if (showFallbackTimer) {
+      clearTimeout(showFallbackTimer);
+      showFallbackTimer = null;
+    }
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
+  });
+
+  void win.loadURL(BASE_URL).catch(() => {
+    // did-fail-load handles retry/show recovery
+  });
 }
 
 function closeFloating(id) {
@@ -1168,34 +1352,99 @@ ipcMain.handle('lifedesk:set-fullscreen', (_e, enabled) => {
   }
 });
 
-app.whenReady().then(async () => {
-  try {
-    if (!(await isServerAlreadyRunning())) startLocalServer();
-    await waitForServer();
+async function ensureServerAndOpenMainWindow() {
+  if (isQuitting) return;
+  await ensureLocalServerReady();
+  if (!isQuitting) {
     createMainWindow();
-  } catch (error) {
-    dialog.showErrorBox('Could not start LifeDesk', String(error?.message || error));
-    app.quit();
   }
-});
+}
 
-app.on('before-quit', () => {
-  isQuitting = true;
+function beginShutdown() {
+  if (!isQuitting) {
+    isQuitting = true;
+    markQuitting();
+  }
   for (const win of floatingWindows.values()) {
     if (!win.isDestroyed()) win.destroy();
   }
   floatingWindows.clear();
   floatingStates.clear();
   floatingDrags.clear();
-  if (ownsServerProcess && serverProcess && !serverProcess.killed) {
-    serverProcess.kill();
+  stopLocalServer();
+  if (!forceExitTimer) {
+    forceExitTimer = setTimeout(() => {
+      app.exit(0);
+    }, 1500);
+    if (typeof forceExitTimer.unref === 'function') {
+      forceExitTimer.unref();
+    }
   }
+}
+
+function attachSecondInstanceHandler() {
+  app.on('second-instance', () => {
+    if (isQuitting) return;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else if (app.isReady()) {
+      void ensureServerAndOpenMainWindow();
+    }
+  });
+}
+
+let hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock && !isPreviousInstanceQuitting()) {
+  app.exit(0);
+} else {
+  if (hasSingleInstanceLock) {
+    clearQuittingMarker();
+    attachSecondInstanceHandler();
+  }
+
+  app.whenReady().then(async () => {
+    if (!hasSingleInstanceLock) {
+      const deadline = Date.now() + 5000;
+      while (!hasSingleInstanceLock && Date.now() < deadline) {
+        await wait(150);
+        hasSingleInstanceLock = app.requestSingleInstanceLock();
+      }
+      if (!hasSingleInstanceLock) {
+        app.exit(0);
+        return;
+      }
+      clearQuittingMarker();
+      attachSecondInstanceHandler();
+    }
+
+    try {
+      await ensureServerAndOpenMainWindow();
+    } catch (error) {
+      dialog.showErrorBox('Could not start LifeDesk', String(error?.message || error));
+      app.quit();
+    }
+  });
+}
+
+app.on('before-quit', () => {
+  beginShutdown();
+});
+
+app.on('will-quit', () => {
+  beginShutdown();
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin') {
+    beginShutdown();
+    app.quit();
+  }
 });
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+  if (!isQuitting && hasSingleInstanceLock && BrowserWindow.getAllWindows().length === 0) {
+    void ensureServerAndOpenMainWindow();
+  }
 });
