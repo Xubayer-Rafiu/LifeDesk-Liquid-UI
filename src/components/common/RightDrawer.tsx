@@ -2,7 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X } from 'lucide-react';
-import { BACKDROP_TRANSITION, SPRING_SHEET } from '../../lib/motion';
+import {
+  DRAWER_VARIANTS,
+  OPTIC_FADE_TRANSITION,
+  SPRING_MODAL,
+  SPRING_TACTILE,
+  TACTILE_TAP,
+} from '../../motion/springs';
 
 interface RightDrawerProps {
   open: boolean;
@@ -85,7 +91,7 @@ export const RightDrawer: React.FC<RightDrawerProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={prefersReduced ? { duration: 0 } : BACKDROP_TRANSITION}
+            transition={prefersReduced ? { duration: 0 } : OPTIC_FADE_TRANSITION}
             onClick={onClose}
             aria-hidden="true"
             className="fixed inset-0 z-0 bg-black/12 dark:bg-black/28 backdrop-blur-[1.5px] pointer-events-auto"
@@ -96,10 +102,10 @@ export const RightDrawer: React.FC<RightDrawerProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel || title}
-            initial={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '100%' }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '100%' }}
-            transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
+            initial={prefersReduced ? { opacity: 0, x: 0 } : DRAWER_VARIANTS.initial}
+            animate={DRAWER_VARIANTS.animate}
+            exit={prefersReduced ? { opacity: 0, x: 0 } : DRAWER_VARIANTS.exit}
+            transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
             className={`ld-drawer-surface relative z-10 flex h-full w-full ${widthClass} max-w-[100vw] flex-col border-l border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-2xl pointer-events-auto will-change-transform`}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -117,14 +123,16 @@ export const RightDrawer: React.FC<RightDrawerProps> = ({
                   </p>
                 )}
               </div>
-              <button
+              <motion.button
                 type="button"
                 onClick={onClose}
+                whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 aria-label="Close drawer"
                 className="flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </motion.button>
             </div>
 
             {/* Scrollable Body */}

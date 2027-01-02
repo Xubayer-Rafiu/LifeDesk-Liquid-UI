@@ -133,6 +133,16 @@
   --dn-warn-border: var(--color-warning-border);
   --dn-ring-track: var(--surface-elevated);
   --dn-modal-bg: var(--surface-card);
+
+  /* Unified Liquid Glass optical defaults (overridden dynamically per preset) */
+  --glass-bg: rgba(255, 253, 251, 0.62);
+  --glass-border: rgba(244, 239, 233, 0.8);
+  --glass-highlight: rgba(255, 240, 237, 0.56);
+  --glass-blur: 22px;
+  --glass-sat: 180%;
+  --glass-rim-opacity: 0.56;
+  --glass-sheen-color: rgba(255, 181, 165, 0.14);
+  --glass-shadow: 0 14px 32px -14px rgba(44, 30, 44, 0.16), 0 3px 10px -3px rgba(44, 30, 44, 0.08), 0 0 0 0.5px rgba(232, 224, 213, 0.55);
 }
 
 /* Dark Mode — Obsidian & Amber defaults (overridable via custom palette) */
@@ -232,6 +242,16 @@
   --dn-warn-border: var(--color-warning-border);
   --dn-ring-track: var(--surface-elevated);
   --dn-modal-bg: var(--surface-card);
+
+  /* Unified Liquid Glass optical defaults (overridden dynamically per preset) */
+  --glass-bg: rgba(26, 29, 34, 0.56);
+  --glass-border: rgba(114, 111, 108, 0.48);
+  --glass-highlight: rgba(253, 240, 216, 0.23);
+  --glass-blur: 24px;
+  --glass-sat: 172%;
+  --glass-rim-opacity: 0.23;
+  --glass-sheen-color: rgba(245, 158, 11, 0.11);
+  --glass-shadow: 0 16px 38px -14px rgba(3, 4, 5, 0.64), 0 4px 12px -4px rgba(3, 4, 5, 0.42), 0 0 0 0.5px rgba(245, 158, 11, 0.14);
 }
 
 /* Scoped Dashboard Theme — inherits dynamic tokens from :root / .dark */
@@ -448,11 +468,11 @@
     transparent 54%,
     var(--ld-liquid-tint-soft) 100%
   );
-  border-color: var(--ld-liquid-border);
-  backdrop-filter: blur(22px) saturate(165%) brightness(1.02);
-  -webkit-backdrop-filter: blur(22px) saturate(165%) brightness(1.02);
+  border-color: var(--glass-border, var(--ld-liquid-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.02);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.02);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset -1px 0 0 var(--ld-liquid-inner-rim),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom);
 }
@@ -460,20 +480,20 @@
 [data-ui-material="liquid-glass"] .ld-mobile-drawer,
 [data-ui-material="liquid-glass"] .ld-liquid-drawer {
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset -1px 0 0 var(--ld-liquid-inner-rim),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
-    10px 0 32px -12px rgba(15, 23, 42, 0.22);
+    var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] .ld-sidebar,
 .dark[data-ui-material="liquid-glass"] .ld-mobile-drawer,
 .dark[data-ui-material="liquid-glass"] .ld-liquid-drawer,
 .dark[data-ui-material="liquid-glass"] .has-wallpaper .ld-sidebar {
-  backdrop-filter: blur(24px) saturate(160%) contrast(1.03) brightness(1.03);
-  -webkit-backdrop-filter: blur(24px) saturate(160%) contrast(1.03) brightness(1.03);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.03) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.03) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset -1px 0 0 var(--ld-liquid-inner-rim),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom);
 }
@@ -523,10 +543,10 @@
       var(--ld-liquid-sheen-mid) 46%,
       transparent 100%
     );
-  backdrop-filter: blur(22px) saturate(190%) brightness(1.03);
-  -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.03);
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 0 2px 8px var(--ld-liquid-inner-glow),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom);
 }
@@ -539,12 +559,12 @@
 .dark[data-ui-material="liquid-glass"] .has-wallpaper .ld-topbar {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: 0 4px 18px -14px rgba(0, 0, 0, 0.48);
+  box-shadow: var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] .ld-topbar::before {
-  backdrop-filter: blur(24px) saturate(185%) contrast(1.05) brightness(1.04);
-  -webkit-backdrop-filter: blur(24px) saturate(185%) contrast(1.05) brightness(1.04);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.05) brightness(1.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.05) brightness(1.04);
 }
 
 [data-ui-material="liquid-glass"] .ld-mobile-nav {
@@ -557,14 +577,14 @@
       var(--ld-liquid-sheen-mid) 40%,
       var(--ld-liquid-tint-soft) 100%
     );
-  border-color: var(--ld-liquid-border);
-  backdrop-filter: blur(24px) saturate(190%) brightness(1.03);
-  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.03);
+  border-color: var(--glass-border, var(--ld-liquid-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 0 2px 8px var(--ld-liquid-inner-glow),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 -10px 28px -12px rgba(15, 23, 42, 0.18);
+    var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] .ld-mobile-nav {
@@ -623,32 +643,28 @@
       transparent 70%,
       var(--ld-liquid-tint-secondary) 100%
     );
-  border-color: var(--ld-liquid-border);
-  backdrop-filter: blur(26px) saturate(190%) brightness(1.03);
-  -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.03);
+  border-color: var(--glass-border, var(--ld-liquid-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 2px 10px var(--ld-liquid-inner-glow),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 24px 52px -12px rgba(15, 23, 42, 0.24),
-    0 6px 16px -4px rgba(15, 23, 42, 0.1);
+    var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] :is(.ld-popover, .ld-frosted-popover) {
-  backdrop-filter: blur(26px) saturate(185%) contrast(1.06) brightness(1.04);
-  -webkit-backdrop-filter: blur(26px) saturate(185%) contrast(1.06) brightness(1.04);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.06) brightness(1.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.06) brightness(1.04);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 2px 10px var(--ld-liquid-inner-glow),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 26px 56px -10px rgba(0, 0, 0, 0.72),
-    0 6px 16px -2px rgba(0, 0, 0, 0.45);
+    var(--glass-shadow);
 }
 
 [data-ui-material="liquid-glass"] :is(.ld-popover, .ld-frosted-popover) [role="menuitem"]:hover {
@@ -675,34 +691,30 @@
       transparent 62%,
       var(--ld-liquid-tint-soft) 100%
     );
-  border-color: var(--ld-liquid-border);
-  backdrop-filter: blur(28px) saturate(185%) brightness(1.03);
-  -webkit-backdrop-filter: blur(28px) saturate(185%) brightness(1.03);
+  border-color: var(--glass-border, var(--ld-liquid-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 2px 12px var(--ld-liquid-inner-glow),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 30px 68px -14px rgba(15, 23, 42, 0.28),
-    0 8px 20px -6px rgba(15, 23, 42, 0.12);
+    var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] .ld-modal-surface,
 .dark[data-ui-material="liquid-glass"] .ld-drawer-surface,
 .dark[data-ui-material="liquid-glass"] .dark-night-clock.dn-modal-surface {
-  backdrop-filter: blur(28px) saturate(180%) contrast(1.06) brightness(1.04);
-  -webkit-backdrop-filter: blur(28px) saturate(180%) contrast(1.06) brightness(1.04);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.06) brightness(1.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.06) brightness(1.04);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 2px 12px var(--ld-liquid-inner-glow),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 34px 76px -14px rgba(0, 0, 0, 0.78),
-    0 8px 22px -4px rgba(0, 0, 0, 0.48);
+    var(--glass-shadow);
 }
 
 [data-ui-material="liquid-glass"] :is(.ld-drawer-surface, .dark-night-clock.dn-modal-surface) .border-b,
@@ -750,10 +762,10 @@
       transparent 58%,
       var(--ld-liquid-tint-soft) 100%
     );
-  backdrop-filter: blur(22px) saturate(185%) brightness(1.02);
-  -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.02);
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.02);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.02);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 2px 8px var(--ld-liquid-inner-glow),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
@@ -769,14 +781,12 @@
 .dark[data-ui-material="liquid-glass"] .has-wallpaper .editorial-dashboard .ld-floating-bar {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow:
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 16px 40px -12px rgba(0, 0, 0, 0.62);
+  box-shadow: var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] :is(.ld-floating-bar, .ld-liquid-bar)::before {
-  backdrop-filter: blur(22px) saturate(180%) contrast(1.05) brightness(1.04);
-  -webkit-backdrop-filter: blur(22px) saturate(180%) contrast(1.05) brightness(1.04);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.05) brightness(1.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.05) brightness(1.04);
 }
 
 [data-ui-material="liquid-glass"] :is(.ld-segmented, .ld-liquid-segmented, .ld-frosted-segmented) {
@@ -1280,16 +1290,14 @@
       transparent 62%,
       var(--ld-liquid-tint-secondary) 100%
     );
-  backdrop-filter: blur(20px) saturate(175%) brightness(1.03);
-  -webkit-backdrop-filter: blur(20px) saturate(175%) brightness(1.03);
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%)) brightness(1.03);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 12px 30px -14px rgba(15, 23, 42, 0.14),
-    0 2px 6px -2px rgba(15, 23, 42, 0.05);
+    var(--glass-shadow);
 }
 
 .dark[data-ui-material="liquid-glass"] .editorial-card,
@@ -1300,16 +1308,34 @@
 .dark[data-ui-material="liquid-glass"] .has-wallpaper section.ld-frosted-surface,
 .dark[data-ui-material="liquid-glass"] .has-wallpaper div.ld-frosted-surface,
 .dark[data-ui-material="liquid-glass"] .has-wallpaper form.ld-frosted-surface {
-  backdrop-filter: blur(22px) saturate(170%) contrast(1.04) brightness(1.04);
-  -webkit-backdrop-filter: blur(22px) saturate(170%) contrast(1.04) brightness(1.04);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.04) brightness(1.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(var(--glass-sat, 172%)) contrast(1.04) brightness(1.04);
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 1px 0 0 var(--ld-liquid-edge-side),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom),
     inset 0 0 0 1px var(--ld-liquid-inner-rim),
-    0 0 0 0.5px var(--ld-liquid-outer-hairline),
-    0 14px 34px -14px rgba(0, 0, 0, 0.58),
-    0 2px 8px -2px rgba(0, 0, 0, 0.3);
+    var(--glass-shadow);
+}
+
+/* Pointer-tracking specular sheen layer (active only in Liquid Glass mode) */
+.ld-specular-sheen {
+  display: none;
+}
+
+[data-ui-material="liquid-glass"] .ld-specular-sheen {
+  display: block;
+}
+
+[data-ui-material="liquid-glass"] .ld-liquid-surface {
+  background-color: var(--glass-bg, var(--ld-liquid-card-bg));
+  border-color: var(--glass-border, var(--ld-liquid-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
+    inset 0 -1px 0 var(--ld-liquid-refract-bottom),
+    var(--glass-shadow);
 }
 
 [data-ui-material="liquid-glass"] .editorial-card-alt,
@@ -1922,6 +1948,14 @@
   -webkit-backdrop-filter: none;
 }
 
+/* GPU compositor optimization: prevent stacked backdrop-filter passes on nested controls inside already-blurred parent surfaces */
+:is([data-ui-material="liquid-glass"], [data-ui-material="frosted-glass"])
+  :is(.editorial-card, .dn-glass-card, .ld-frosted-surface, .ld-liquid-surface, .ld-modal-surface, .ld-drawer-surface, .ld-popover, .ld-frosted-popover, .ld-clock-glass-card, .ld-clock-glass-popover)
+  :is(.ld-segmented, .ld-liquid-segmented, .ld-frosted-segmented, .ld-glass-control, .ld-liquid-control, .ld-frosted-control, .ld-settings-rail) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* Graceful fallback when backdrop-filter is unavailable */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :is([data-ui-material="liquid-glass"], [data-ui-material="frosted-glass"]) .ld-sidebar,
@@ -2241,11 +2275,11 @@ a,
 [data-ui-material="liquid-glass"] .ld-settings-rail {
   background-color: var(--ld-liquid-topbar-bg);
   background-image: linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 82%);
-  border-color: var(--ld-liquid-border);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border-color: var(--glass-border, var(--ld-liquid-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
   box-shadow:
-    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
     inset 0 -1px 0 var(--ld-liquid-refract-bottom);
 }
 
@@ -2266,6 +2300,142 @@ a,
 
 .ld-settings-nav-btn:active {
   transform: scale(0.97);
+}
+
+/* Clock & Timers Liquid Glass selector controls — strictly theme-bound via --glass-* tokens */
+.ld-clock-selector {
+  background-color: var(--glass-bg, var(--dn-surface-subtle));
+  border: 1px solid var(--glass-border, var(--dn-border));
+  background-image: linear-gradient(
+    155deg,
+    color-mix(
+      in srgb,
+      var(--glass-sheen-color, var(--accent-primary)) calc(var(--glass-rim-opacity, 0.35) * 26%),
+      transparent
+    ) 0%,
+    transparent 62%
+  );
+  box-shadow: inset 0 1px 0
+    color-mix(
+      in srgb,
+      var(--glass-highlight, var(--dn-control-border)) calc(var(--glass-rim-opacity, 0.35) * 95%),
+      transparent
+    );
+}
+
+.ld-clock-selector:hover {
+  border-color: color-mix(in srgb, var(--dn-data) 52%, var(--glass-border, var(--dn-border)));
+  background-image: linear-gradient(
+    155deg,
+    color-mix(
+      in srgb,
+      var(--glass-sheen-color, var(--dn-data)) calc(var(--glass-rim-opacity, 0.35) * 46%),
+      transparent
+    ) 0%,
+    transparent 68%
+  );
+}
+
+.ld-clock-selector-pill {
+  background-color: var(--dn-data);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--glass-highlight, var(--dn-data)) calc(var(--glass-rim-opacity, 0.35) * 85%),
+      var(--dn-data)
+    );
+  background-image: linear-gradient(
+    165deg,
+    color-mix(
+      in srgb,
+      var(--glass-sheen-color, var(--dn-data-fg)) calc(var(--glass-rim-opacity, 0.35) * 40%),
+      transparent
+    ) 0%,
+    transparent 60%
+  );
+  box-shadow: inset 0 1px 0
+    color-mix(
+      in srgb,
+      var(--glass-highlight, var(--dn-data-fg)) calc(var(--glass-rim-opacity, 0.35) * 95%),
+      transparent
+    );
+}
+
+.ld-clock-glass-card {
+  background-color: var(--glass-bg, var(--surface-card));
+  border-color: var(--glass-border, var(--border-muted));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, var(--ld-liquid-specular)),
+    var(--glass-shadow);
+}
+
+.ld-clock-accent-pill {
+  background-color: var(--dn-accent, var(--accent-primary));
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--glass-highlight, var(--dn-accent-fg)) calc(var(--glass-rim-opacity, 0.35) * 85%),
+      var(--dn-accent, var(--accent-primary))
+    );
+  background-image: linear-gradient(
+    165deg,
+    color-mix(
+      in srgb,
+      var(--glass-sheen-color, var(--dn-accent-fg)) calc(var(--glass-rim-opacity, 0.35) * 42%),
+      transparent
+    ) 0%,
+    transparent 62%
+  );
+  box-shadow:
+    inset 0 1px 0
+      color-mix(
+        in srgb,
+        var(--glass-highlight, var(--dn-accent-fg)) calc(var(--glass-rim-opacity, 0.35) * 95%),
+        transparent
+      ),
+    0 6px 16px -6px color-mix(in srgb, var(--dn-accent, var(--accent-primary)) 46%, transparent);
+}
+
+.ld-clock-glass-input {
+  background-color: var(--glass-bg, var(--dn-input-bg));
+  border-color: var(--glass-border, var(--dn-input-border));
+  box-shadow: inset 0 1px 0
+    color-mix(
+      in srgb,
+      var(--glass-highlight, var(--dn-control-border)) calc(var(--glass-rim-opacity, 0.35) * 85%),
+      transparent
+    );
+}
+
+.ld-clock-glass-input:focus,
+.ld-clock-glass-input[aria-expanded="true"] {
+  border-color: var(--dn-data, var(--focus-ring));
+  box-shadow:
+    inset 0 1px 0
+      color-mix(
+        in srgb,
+        var(--glass-highlight, var(--dn-data)) calc(var(--glass-rim-opacity, 0.35) * 95%),
+        transparent
+      ),
+    0 0 0 2px color-mix(in srgb, var(--dn-data, var(--focus-ring)) 24%, transparent);
+}
+
+.ld-clock-glass-popover {
+  background-color: var(--glass-bg, var(--dn-surface));
+  border-color: var(--glass-border, var(--dn-border));
+  backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-sat, 180%));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, var(--dn-control-border)),
+    var(--glass-shadow);
+}
+
+.ld-clock-switch-glow {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--glass-highlight, var(--accent-primary-fg)) 75%, transparent),
+    0 0 14px -2px color-mix(in srgb, var(--dn-accent, var(--accent-primary)) 55%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

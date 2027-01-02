@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import { SPRING_NAV } from '../../lib/motion';
+import { SPRING_MORPH, SPRING_TACTILE, TACTILE_TAP } from '../../motion/springs';
 
 export interface SettingsNavItem {
   id: string;
@@ -83,13 +83,15 @@ export const SettingsSectionNav: React.FC<SettingsSectionNavProps> = React.memo(
               {items.map((item, idx) => {
                 const active = item.id === activeId;
                 return (
-                  <button
+                  <motion.button
                     key={item.id}
                     ref={(el) => {
                       buttonRefs.current[item.id] = el;
                     }}
                     type="button"
                     aria-current={active ? 'location' : undefined}
+                    whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                     onClick={() => onSelect(item.id)}
                     onKeyDown={(e) => handleKeyDown(e, idx)}
                     className={`ld-settings-nav-btn relative z-10 inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-lg px-3 py-1.5 text-xs whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] ${
@@ -101,13 +103,13 @@ export const SettingsSectionNav: React.FC<SettingsSectionNavProps> = React.memo(
                     {active && (
                       <motion.span
                         layoutId="settings-section-nav-pill"
-                        transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 -z-10 rounded-lg border border-[var(--accent-primary)]/30 bg-[var(--accent-primary)]/14 dark:border-[var(--accent-primary)]/35 dark:bg-[var(--accent-primary)]/16"
                       />
                     )}
                     {item.label}
-                  </button>
+                  </motion.button>
                 );
               })}
             </motion.div>

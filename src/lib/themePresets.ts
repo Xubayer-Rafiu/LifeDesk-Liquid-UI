@@ -633,16 +633,19 @@ export function getDefaultPaletteForMode(mode: 'light' | 'dark'): CustomColorPal
   return mode === 'dark' ? DEFAULT_DARK_COLOR_PALETTE : DEFAULT_LIGHT_COLOR_PALETTE;
 }
 
+const PRESET_BY_ID_MAP = new Map<string, ThemePreset>(
+  THEME_PRESETS.map((preset) => [preset.id, preset])
+);
+
 export function getPresetById(
   id: string | null | undefined,
   mode?: 'light' | 'dark'
 ): ThemePreset | null {
   if (!id || typeof id !== 'string') return null;
-  return (
-    THEME_PRESETS.find(
-      (preset) => preset.id === id && (!mode || preset.mode === mode)
-    ) ?? null
-  );
+  const preset = PRESET_BY_ID_MAP.get(id) ?? null;
+  if (!preset) return null;
+  if (mode && preset.mode !== mode) return null;
+  return preset;
 }
 
 export function getPresetsForMode(mode: 'light' | 'dark'): ThemePreset[] {

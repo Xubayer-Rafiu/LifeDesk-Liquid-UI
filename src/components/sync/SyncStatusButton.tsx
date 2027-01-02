@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Laptop, RefreshCw, Settings as SettingsIcon, Wifi, WifiOff } from 'lucide-react';
-import { BUTTON_TAP, POPOVER_VARIANTS, SPRING_POPOVER } from '../../lib/motion';
+import { BUTTON_TAP } from '../../lib/motion';
+import { OPTIC_FADE_TRANSITION, POPOVER_OPTIC_VARIANTS, SPRING_MODAL } from '../../motion/springs';
 
 interface SyncStatusButtonProps {
   online: boolean;
@@ -99,17 +100,27 @@ export const SyncStatusButton: React.FC<SyncStatusButtonProps> = ({
 
       <AnimatePresence>
         {menuOpen && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-            <motion.div
-              role="menu"
-              aria-label="Sync options"
-              initial={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.initial}
-              animate={POPOVER_VARIANTS.animate}
-              exit={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.exit}
-              transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
-              className="ld-popover absolute right-0 top-full z-20 mt-1.5 w-60 origin-top-right rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1.5 shadow-xl space-y-0.5"
-            >
+          <motion.div
+            key="sync-menu-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={prefersReduced ? { duration: 0 } : OPTIC_FADE_TRANSITION}
+            className="fixed inset-0 z-10"
+            onClick={() => setMenuOpen(false)}
+          />
+        )}
+        {menuOpen && (
+          <motion.div
+            key="sync-menu-panel"
+            role="menu"
+            aria-label="Sync options"
+            initial={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.initial}
+            animate={POPOVER_OPTIC_VARIANTS.animate}
+            exit={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.exit}
+            transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+            className="ld-popover absolute right-0 top-full z-20 mt-1.5 w-60 origin-top-right rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1.5 shadow-xl space-y-0.5"
+          >
               <button
                 type="button"
                 role="menuitem"
@@ -158,8 +169,7 @@ export const SyncStatusButton: React.FC<SyncStatusButtonProps> = ({
                 <SettingsIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                 Nearby Sync Settings
               </button>
-            </motion.div>
-          </>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

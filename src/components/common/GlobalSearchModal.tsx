@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   AlarmClock,
   Calendar,
@@ -20,7 +20,8 @@ import {
   TimerItem,
 } from '../../types';
 import { formatDate, formatDuration, formatTime } from '../../lib/datetime';
-import { BACKDROP_TRANSITION, SPRING_SHEET } from '../../lib/motion';
+import { BACKDROP_TRANSITION } from '../../lib/motion';
+import { SPRING_MODAL, SPRING_MORPH, SPRING_TACTILE, TACTILE_TAP } from '../../motion/springs';
 
 interface GlobalSearchModalProps {
   open: boolean;
@@ -241,7 +242,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = React.memo(({
     });
 
     return list;
-  }, [query, notes, events, alarms, timers, settings, onClose, onQuickCreateNote, onQuickCreateEvent, onQuickCreateTimer, onSelectNote, onSelectEvent, onNavigateClock, onNavigate]);
+  }, [open, query, notes, events, alarms, timers, settings, onClose, onQuickCreateNote, onQuickCreateEvent, onQuickCreateTimer, onSelectNote, onSelectEvent, onNavigateClock, onNavigate]);
 
   const prefersReduced = useReducedMotion();
   useEffect(() => {
@@ -291,8 +292,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = React.memo(({
             initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
-            transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
-            className="ld-modal-surface w-full max-w-xl overflow-hidden rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-2xl"
+            transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+            className="ld-modal-surface ld-frosted-popover w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleKeyDown}
           >
@@ -306,14 +307,16 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = React.memo(({
             placeholder="Search notes, events, alarms, timers, or actions..."
             className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none"
           />
-          <button
+          <motion.button
             type="button"
+            whileTap={prefersReduced ? undefined : TACTILE_TAP}
+            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
             onClick={onClose}
             className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
             aria-label="Close search"
           >
             <X className="h-4 w-4" />
-          </button>
+          </motion.button>
         </div>
 
         <div className="max-h-[55vh] overflow-y-auto p-2">
@@ -322,34 +325,47 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = React.memo(({
               No matches found for &ldquo;{query}&rdquo;.
             </div>
           ) : (
-            Object.entries(grouped).map(([group, entries]) => (
-              <div key={group} className="mb-2 last:mb-0">
-                <div className="px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                  {group}
+            <LayoutGroup id="global-search-results">
+              {Object.entries(grouped).map(([group, entries]) => (
+                <div key={group} className="mb-2 last:mb-0">
+                  <div className="px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                    {group}
+                  </div>
+                  {entries.map(({ item, idx }) => {
+                    const isActive = idx === activeIndex;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={item.action}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-strong)]'
+                        }`}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="global-search-active-row"
+                            transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-lg bg-[var(--surface-elevated)] ring-1 ring-[var(--border-muted)]/70"
+                          />
+                        )}
+                        <span className="relative z-10 shrink-0">{item.icon}</span>
+                        <div className="relative z-10 min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">{item.title}</div>
+                          <div className="truncate text-xs text-[var(--text-secondary)]">
+                            {item.meta}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                {entries.map(({ item, idx }) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.action}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors cursor-pointer ${
-                      idx === activeIndex
-                        ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-strong)]'
-                    }`}
-                  >
-                    <span className="shrink-0">{item.icon}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{item.title}</div>
-                      <div className="truncate text-xs text-[var(--text-secondary)]">
-                        {item.meta}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ))
+              ))}
+            </LayoutGroup>
           )}
         </div>
           </motion.div>

@@ -17,7 +17,8 @@ import {
   calculateCashOut,
   evaluateExpression,
 } from '../../lib/calculator';
-import { SPRING_CONTROL, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { SPRING_MORPH, SPRING_TACTILE, TACTILE_TAP } from '../../motion/springs';
 
 interface CalcHistoryEntry {
   id: string;
@@ -298,7 +299,7 @@ export const CalculatorModule: React.FC = memo(() => {
               {mode === 'standard' && (
                 <motion.span
                   layoutId="calc-mode-thumb"
-                  transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                   className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--surface-card)] shadow-sm"
                   aria-hidden="true"
                 />
@@ -318,7 +319,7 @@ export const CalculatorModule: React.FC = memo(() => {
               {mode === 'cashout' && (
                 <motion.span
                   layoutId="calc-mode-thumb"
-                  transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                   className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm"
                   aria-hidden="true"
                 />
@@ -392,9 +393,11 @@ export const CalculatorModule: React.FC = memo(() => {
 
             <div className="calc-keypad grid grid-cols-4 gap-2.5">
               {keypad.map((btn) => (
-                <button
+                <motion.button
                   key={btn.label}
                   type="button"
+                  whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                   onClick={() => (btn.action ? btn.action() : appendToken(btn.token || btn.label))}
                   className={`calc-btn flex h-[56px] sm:h-[60px] items-center justify-center rounded-xl text-base font-semibold cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] ${
                     btn.kind === 'eq'
@@ -407,7 +410,7 @@ export const CalculatorModule: React.FC = memo(() => {
                   }`}
                 >
                   {btn.label}
-                </button>
+                </motion.button>
               ))}
             </div>
           </section>
@@ -444,29 +447,37 @@ export const CalculatorModule: React.FC = memo(() => {
             </div>
 
             {showHistory && (
-              <div className="mt-3 flex-1 space-y-2 max-h-[380px] overflow-y-auto">
+              <div className="mt-3 flex-1 space-y-2 max-h-[380px] overflow-y-auto overflow-x-hidden">
                 {history.length === 0 ? (
                   <p className="py-10 text-center text-xs text-[var(--text-secondary)]">
                     Your recent calculations will appear here.
                   </p>
                 ) : (
-                  history.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setExpr(item.expr);
-                        setResultText(item.result);
-                        setJustEvaluated(false);
-                      }}
-                      className="w-full rounded-lg px-3 py-2 text-right hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-                    >
-                      <div className="font-mono text-[11px] text-[var(--text-secondary)] truncate">{item.expr} =</div>
-                      <div className="font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)]">
-                        {item.result}
-                      </div>
-                    </button>
-                  ))
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {history.map((item) => (
+                      <motion.button
+                        key={item.id}
+                        layout={prefersReduced ? false : 'position'}
+                        type="button"
+                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                        whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                        onClick={() => {
+                          setExpr(item.expr);
+                          setResultText(item.result);
+                          setJustEvaluated(false);
+                        }}
+                        className="w-full rounded-lg px-3 py-2 text-right hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                      >
+                        <div className="font-mono text-[11px] text-[var(--text-secondary)] truncate">{item.expr} =</div>
+                        <div className="font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)]">
+                          {item.result}
+                        </div>
+                      </motion.button>
+                    ))}
+                  </AnimatePresence>
                 )}
               </div>
             )}
@@ -511,30 +522,46 @@ export const CalculatorModule: React.FC = memo(() => {
               <label className="block text-xs font-medium text-[var(--text-strong)] mb-1.5">
                 Charge Entry Method
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setChargeMode('per_1000')}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer transition-colors ${
-                    chargeMode === 'per_1000'
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
-                      : 'border-[var(--input-border)] text-[var(--text-strong)] hover:bg-[var(--surface-elevated)]'
-                  }`}
+              <LayoutGroup id="calc-cashout-charge-mode">
+                <div
+                  role="radiogroup"
+                  aria-label="Charge entry method"
+                  className="ld-frosted-segmented relative grid grid-cols-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1"
                 >
-                  Per ৳1,000
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChargeMode('percent')}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer transition-colors ${
-                    chargeMode === 'percent'
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
-                      : 'border-[var(--input-border)] text-[var(--text-strong)] hover:bg-[var(--surface-elevated)]'
-                  }`}
-                >
-                  Percentage (%)
-                </button>
-              </div>
+                  {(
+                    [
+                      { id: 'per_1000' as CashOutChargeMode, label: 'Per ৳1,000' },
+                      { id: 'percent' as CashOutChargeMode, label: 'Percentage (%)' },
+                    ]
+                  ).map((opt) => {
+                    const active = chargeMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setChargeMode(opt.id)}
+                        className={`relative z-10 rounded-lg px-3 py-2 text-xs font-medium cursor-pointer transition-colors ${
+                          active
+                            ? 'text-[var(--accent-primary-fg)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="calc-cashout-charge-mode-thumb"
+                            transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                            className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </LayoutGroup>
             </div>
 
             <div>
@@ -621,22 +648,26 @@ export const CalculatorModule: React.FC = memo(() => {
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
-              <button
+              <motion.button
                 type="button"
+                whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 onClick={handleResetCashOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                className="ld-glass-control inline-flex items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
-              </button>
-              <button
+              </motion.button>
+              <motion.button
                 type="button"
+                whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 onClick={() => void handleCopyCashOut()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+                className="ld-glass-primary inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
               >
                 {copiedCashOut ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedCashOut ? 'Copied Result' : 'Copy Result'}
-              </button>
+              </motion.button>
             </div>
           </section>
 

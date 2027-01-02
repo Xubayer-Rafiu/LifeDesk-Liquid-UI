@@ -312,6 +312,43 @@ export function reorderSubchaptersList(
   );
 }
 
+/**
+ * Computes only the StudyChapter records whose order changed after reordering
+ * a (possibly sliced) ordered list of chapter IDs. Preserves any unrendered
+ * tail chapters and all nested subchapters intact.
+ */
+export function reorderChaptersByIds(
+  chapters: StudyChapter[],
+  orderedIds: string[],
+  nowIso: string = new Date().toISOString()
+): StudyChapter[] {
+  if (chapters.length === 0 || orderedIds.length === 0) return [];
+  const byId = new Map(chapters.map((ch) => [ch.id, ch]));
+  const placed = new Set<string>();
+  const nextList: StudyChapter[] = [];
+
+  for (const id of orderedIds) {
+    const ch = byId.get(id);
+    if (ch && !placed.has(id)) {
+      placed.add(id);
+      nextList.push(ch);
+    }
+  }
+  for (const ch of chapters) {
+    if (!placed.has(ch.id)) {
+      nextList.push(ch);
+    }
+  }
+
+  const changed: StudyChapter[] = [];
+  nextList.forEach((ch, idx) => {
+    if (ch.order !== idx) {
+      changed.push({ ...ch, order: idx, updatedAt: nowIso });
+    }
+  });
+  return changed;
+}
+
 export type SubjectGridWidget =
   | {
       kind: 'single';

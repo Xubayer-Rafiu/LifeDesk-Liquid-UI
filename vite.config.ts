@@ -93,6 +93,9 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav}'],
           globIgnores: [
+            '**/icons/icon-48x48.png',
+            '**/icons/icon-96x96.png',
+            '**/icons/icon-192x192.png',
             '**/icons/icon-256x256.png',
             '**/icons/icon-512x512.png',
             '**/icons/icon-maskable-512x512.png',
@@ -165,6 +168,25 @@ export default defineConfig(() => {
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
+              return 'vendor-react';
+            }
+            if (id.includes('/motion/') || id.includes('/framer-motion/')) {
+              return 'vendor-motion';
+            }
+            if (id.includes('/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
+      },
     },
     resolve: {
       dedupe: ['react', 'react-dom'],

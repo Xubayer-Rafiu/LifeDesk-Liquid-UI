@@ -53,6 +53,7 @@ import {
   VIEW_EXIT_TRANSITION,
   VIEW_TRANSITION,
 } from '../../lib/motion';
+import { EASE_OPTIC, POPOVER_OPTIC_VARIANTS, SPRING_MODAL, SPRING_WIDGET } from '../../motion/springs';
 
 interface NotesModuleProps {
   notes: NoteItem[];
@@ -143,6 +144,18 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
   const [mobileShowEditor, setMobileShowEditor] = useState(false);
   const [foldersDrawerOpen, setFoldersDrawerOpen] = useState(false);
   const [navRailExpanded, setNavRailExpanded] = useState(false);
+  const [isMdUp, setIsMdUp] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMdUp(e.matches);
+    setIsMdUp(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Local editor draft synchronized with selectedNoteId
   const [titleDraft, setTitleDraft] = useState('');
@@ -925,14 +938,22 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
       {!expandedEditor && navRailExpanded && (
       <motion.aside
         key="notes-left-nav-rail"
-        initial={prefersReduced ? { opacity: 0 } : { opacity: 0.85, x: -12 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -10, transition: VIEW_EXIT_TRANSITION }}
-        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+        initial={prefersReduced ? { opacity: 0 } : { width: 0, opacity: 0 }}
+        animate={prefersReduced ? { opacity: 1 } : { width: 208, opacity: 1 }}
+        exit={
+          prefersReduced
+            ? { opacity: 0 }
+            : {
+                width: 0,
+                opacity: 0,
+                transition: { duration: 0.22, ease: EASE_OPTIC },
+              }
+        }
+        transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
         aria-label="Notes navigation"
-        className="ld-frosted-surface hidden lg:flex w-52 shrink-0 flex-col overflow-hidden border-r border-[var(--border-muted)] bg-[var(--input-background)]/60"
+        className="ld-frosted-surface hidden lg:flex shrink-0 min-w-0 flex-col overflow-hidden border-r-0 bg-[var(--input-background)]/60"
       >
-        <div className="flex h-full w-52 shrink-0 flex-col">
+        <div className="flex h-full w-52 shrink-0 flex-col border-r border-[var(--border-muted)]">
         <LayoutGroup id="notes-nav-rail-filters">
         <div className="p-3 space-y-1">
           {primaryFilterItems.map((item) => {
@@ -1114,13 +1135,43 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
       )}
       </AnimatePresence>
 
-      {/* Middle Column: Notes List (hidden while expanded) */}
-      <div
+      {/* Middle Column: Notes List (smoothly collapsible while expanded) */}
+      <AnimatePresence initial={false}>
+      {!expandedEditor && (
+      <motion.div
+        key="notes-list-column"
+        initial={
+          prefersReduced
+            ? { opacity: 0 }
+            : isMdUp
+            ? { width: 0, opacity: 0 }
+            : { width: '100%', opacity: 0 }
+        }
+        animate={
+          prefersReduced
+            ? { opacity: 1 }
+            : isMdUp
+            ? { width: 300, opacity: 1 }
+            : { width: '100%', opacity: 1 }
+        }
+        exit={
+          prefersReduced
+            ? { opacity: 0 }
+            : isMdUp
+            ? {
+                width: 0,
+                opacity: 0,
+                transition: { duration: 0.24, ease: EASE_OPTIC },
+              }
+            : { opacity: 0, transition: { duration: 0.16, ease: EASE_OPTIC } }
+        }
+        transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
         className={`${
-          expandedEditor ? 'hidden' : mobileShowEditor ? 'hidden md:flex' : 'flex'
-        } w-full md:w-72 shrink-0 flex-col border-r border-[var(--border-muted)]`}
+          mobileShowEditor ? 'hidden md:flex' : 'flex'
+        } shrink-0 min-w-0 flex-col overflow-hidden`}
       >
-        <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-[var(--border-muted)]">
+        <div className="flex h-full w-full md:w-[300px] min-w-0 shrink-0 flex-col border-r border-[var(--border-muted)]">
+        <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2.5 border-b border-[var(--border-muted)]">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
@@ -1164,21 +1215,21 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
           )}
         </div>
 
-        <div className="px-3 py-2 border-b border-[var(--border-muted)]">
-          <div className="relative">
+        <div className="min-w-0 px-3 py-2 border-b border-[var(--border-muted)]">
+          <div className="relative min-w-0">
             <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-[var(--text-secondary)]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={filter.type === 'trash' ? 'Search trash...' : 'Search notes...'}
-              className="w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] pl-8 pr-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--focus-ring)] focus:outline-none"
+              className="w-full min-w-0 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] pl-8 pr-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--focus-ring)] focus:outline-none"
             />
           </div>
         </div>
 
         <div
-          className="flex-1 overflow-y-auto"
+          className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden"
           onScroll={() => {
             if (noteMenu) setNoteMenu(null);
           }}
@@ -1188,7 +1239,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
               initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
-              className="divide-y divide-[var(--border-muted)]/80"
+              className="min-w-0 divide-y divide-[var(--border-muted)]/80"
             >
           {filteredNotes.length === 0 ? (
             <div className="px-5 py-12 text-center">
@@ -1226,17 +1277,17 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                     onSelectNote(note.id);
                     setMobileShowEditor(true);
                   }}
-                  className={`ld-perf-row group relative px-4 py-3 text-left transition-colors cursor-pointer ${
+                  className={`ld-perf-row group relative min-w-0 pl-3.5 pr-3 py-3 text-left transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent-primary)]/12 dark:bg-[var(--accent-primary)]/15'
                       : 'hover:bg-[var(--surface-hover)]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-1.5">
+                  <div className="flex min-w-0 items-start justify-between gap-1.5">
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text-primary)]">
                       {note.title || 'Untitled Note'}
                     </span>
-                    <div className="flex items-center gap-0.5 shrink-0 -mr-1.5 -mt-0.5">
+                    <div className="flex items-center gap-0.5 shrink-0 -mt-0.5">
                       {note.pinned && !note.deletedAt && (
                         <Pin className="h-3 w-3 text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] mr-0.5" />
                       )}
@@ -1256,10 +1307,10 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                       </button>
                     </div>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-secondary)] pr-5">
+                  <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-secondary)] pr-6">
                     {note.plainText || 'No content yet'}
                   </p>
-                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+                  <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
                     <div className="flex items-center gap-1.5 truncate min-w-0">
                       {note.deletedAt ? (
                         <span>Deleted {formatDate(new Date(note.deletedAt), settings.dateFormat)}</span>
@@ -1310,7 +1361,10 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
           )}
             </motion.div>
         </div>
-      </div>
+        </div>
+      </motion.div>
+      )}
+      </AnimatePresence>
 
       {/* Right Pane: Rich-Text Editor (expands across full workspace when expandedEditor is true) */}
       <section
@@ -1504,30 +1558,43 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                         <Download className="h-3.5 w-3.5" />
                         Export
                       </button>
-                      {showExportMenu && (
-                        <div className="ld-popover ld-frosted-popover absolute right-0 top-full z-20 mt-1 w-40 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] py-1 shadow-lg">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              exportNoteAsMarkdown(getEffectiveNoteForExport(selectedNote));
-                              setShowExportMenu(false);
-                            }}
-                            className="block w-full px-3 py-1.5 text-left text-xs text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                      <AnimatePresence>
+                        {showExportMenu && (
+                          <motion.div
+                            key="notes-export-menu"
+                            role="menu"
+                            aria-label="Export note options"
+                            initial={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.initial}
+                            animate={POPOVER_OPTIC_VARIANTS.animate}
+                            exit={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.exit}
+                            transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+                            className="ld-popover ld-frosted-popover absolute right-0 top-full z-20 mt-1 w-40 origin-top-right rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] py-1 shadow-lg"
                           >
-                            Markdown (.md)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              exportNoteAsTxt(getEffectiveNoteForExport(selectedNote));
-                              setShowExportMenu(false);
-                            }}
-                            className="block w-full px-3 py-1.5 text-left text-xs text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                          >
-                            Plain text (.txt)
-                          </button>
-                        </div>
-                      )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                exportNoteAsMarkdown(getEffectiveNoteForExport(selectedNote));
+                                setShowExportMenu(false);
+                              }}
+                              className="block w-full px-3 py-1.5 text-left text-xs text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                            >
+                              Markdown (.md)
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                exportNoteAsTxt(getEffectiveNoteForExport(selectedNote));
+                                setShowExportMenu(false);
+                              }}
+                              className="block w-full px-3 py-1.5 text-left text-xs text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                            >
+                              Plain text (.txt)
+                            </button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
 
                     <button

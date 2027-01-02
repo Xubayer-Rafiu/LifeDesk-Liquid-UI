@@ -256,6 +256,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
     hideWidget,
     showWidget,
     moveWidgetByOffset,
+    moveWidgetToTarget,
     restoreDefaultLayout,
     handleEnterEdit,
     handleSaveAndExitEdit,
@@ -1247,6 +1248,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
               handleDropOnTarget={handleDropOnTarget}
               hideWidget={hideWidget}
               moveWidgetByOffset={moveWidgetByOffset}
+              moveWidgetToTarget={moveWidgetToTarget}
             >
               {renderWidget(w.id)}
             </EditableWidgetCard>

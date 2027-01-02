@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, Pencil, Pipette, X } from 'lucide-react';
+import { POPOVER_OPTIC_VARIANTS, SPRING_MODAL } from '../../motion/springs';
 
 export interface ColorPresetOption {
   value: string;
@@ -136,6 +138,7 @@ export const ColorPickerField: React.FC<ColorPickerFieldProps> = React.memo(({
   triggerLabel,
   className = '',
 }) => {
+  const prefersReduced = useReducedMotion();
   const safeValue = useMemo(() => normalizePickerHex(value) ?? '#6366F1', [value]);
   const [open, setOpen] = useState(false);
   const [hsv, setHsv] = useState<HSV>(() => hexToHsv(safeValue));
@@ -499,21 +502,28 @@ export const ColorPickerField: React.FC<ColorPickerFieldProps> = React.memo(({
   );
 
   const popoverNode =
-    open && typeof document !== 'undefined'
+    typeof document !== 'undefined'
       ? createPortal(
-          <div
-            ref={popoverRef}
-            role="dialog"
-            aria-label={ariaLabel}
-            style={{
-              position: 'fixed',
-              top: popoverPos.top,
-              left: popoverPos.left,
-              width: POPOVER_WIDTH,
-              zIndex: 9999,
-            }}
-            className="ld-popover rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-3 shadow-2xl select-none"
-          >
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                key="color-picker-popover"
+                ref={popoverRef}
+                role="dialog"
+                aria-label={ariaLabel}
+                initial={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.initial}
+                animate={POPOVER_OPTIC_VARIANTS.animate}
+                exit={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.exit}
+                transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+                style={{
+                  position: 'fixed',
+                  top: popoverPos.top,
+                  left: popoverPos.left,
+                  width: POPOVER_WIDTH,
+                  zIndex: 9999,
+                }}
+                className="ld-popover origin-top-left rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-3 shadow-2xl select-none"
+              >
             {/* Header */}
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
@@ -672,7 +682,9 @@ export const ColorPickerField: React.FC<ColorPickerFieldProps> = React.memo(({
                 </div>
               </div>
             )}
-          </div>,
+              </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )
       : null;

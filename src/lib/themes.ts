@@ -301,17 +301,86 @@ export function ensureReadableText(fgHex: string, bgHex: string, isDark: boolean
   return adjusted;
 }
 
+export interface GlassOpticalTokens {
+  '--glass-bg': string;
+  '--glass-border': string;
+  '--glass-highlight': string;
+  '--glass-blur': string;
+  '--glass-sat': string;
+  '--glass-rim-opacity': string;
+  '--glass-sheen-color': string;
+  '--glass-shadow': string;
+}
+
+const clampNumber = (n: number, min: number, max: number): number =>
+  Math.max(min, Math.min(max, n));
+
+/**
+ * Derives polarity- and luminance-aware Liquid Glass optical CSS variables
+ * strictly from the active theme palette so every built-in preset and custom
+ * accent stays legible, distinct, and free of hardcoded white/black washes.
+ */
+export function computeGlassOpticalTokens(
+  effective: 'light' | 'dark',
+  palette: CustomColorPalette
+): GlassOpticalTokens {
+  const isDark = effective === 'dark';
+  const surfaceLum = getRelativeLuminance(palette.surfaceCard);
+  const accentLum = getRelativeLuminance(palette.accentPrimary);
+
+  // Tune rim opacity so bright light surfaces and neon dark accents never blow out legibility.
+  const rimOpacity = isDark
+    ? clampNumber(0.18 + (0.14 - surfaceLum) * 0.25 + (accentLum > 0.65 ? -0.04 : 0.02), 0.14, 0.28)
+    : clampNumber(0.56 + (1 - surfaceLum) * 0.22 - (accentLum > 0.72 ? 0.06 : 0), 0.44, 0.78);
+
+  // Tint highlights gently with the active primary accent to honor preset identity.
+  const highlightTint = isDark
+    ? mixHex('#FFFFFF', palette.accentPrimary, 0.16)
+    : mixHex('#FFFFFF', palette.accentPrimary, 0.09);
+
+  const sheenTint = isDark
+    ? mixHex(palette.accentPrimary, palette.accentSecondary || palette.accentHighlight, 0.35)
+    : mixHex(palette.accentPrimary, '#FFFFFF', 0.55);
+
+  const sheenAlpha = isDark
+    ? clampNumber(0.11 + (0.55 - accentLum) * 0.05, 0.08, 0.18)
+    : clampNumber(0.14 + (1 - surfaceLum) * 0.08, 0.11, 0.22);
+
+  const glassBgBase = mixHex(palette.surfaceCard, palette.accentPrimary, isDark ? 0.045 : 0.018);
+  const glassBorderBase = isDark
+    ? mixHex(palette.borderMuted, highlightTint, 0.32)
+    : mixHex(palette.borderMuted, highlightTint, 0.64);
+
+  const shadowDeep = mixHex(palette.appBackground, '#000000', isDark ? 0.72 : 0.84);
+  const shadowSoft = mixHex(palette.textPrimary, palette.accentPrimary, isDark ? 0.18 : 0.12);
+  const glassShadow = isDark
+    ? `0 16px 38px -14px ${hexToRgba(shadowDeep, 0.64)}, 0 4px 12px -4px ${hexToRgba(shadowDeep, 0.42)}, 0 0 0 0.5px ${hexToRgba(palette.accentPrimary, 0.14)}`
+    : `0 14px 32px -14px ${hexToRgba(shadowSoft, 0.16)}, 0 3px 10px -3px ${hexToRgba(shadowSoft, 0.08)}, 0 0 0 0.5px ${hexToRgba(palette.borderMuted, 0.55)}`;
+
+  return {
+    '--glass-bg': hexToRgba(glassBgBase, isDark ? 0.56 : 0.62),
+    '--glass-border': hexToRgba(glassBorderBase, isDark ? 0.48 : 0.8),
+    '--glass-highlight': hexToRgba(highlightTint, rimOpacity),
+    '--glass-blur': isDark ? '24px' : '22px',
+    '--glass-sat': isDark ? '172%' : '180%',
+    '--glass-rim-opacity': rimOpacity.toFixed(3),
+    '--glass-sheen-color': hexToRgba(sheenTint, sheenAlpha),
+    '--glass-shadow': glassShadow,
+  };
+}
+
 /**
  * Computes all runtime CSS custom properties from a 13-color theme palette.
  * Defaults preserve Deep Electric (Dark) and High Energy & Momentum (Light) identically.
  */
-export function buildThemeTokenMap(
+const THEME_TOKEN_CACHE = new Map<string, Record<string, string>>();
+
+function buildThemeTokenMapUncached(
   effective: 'light' | 'dark',
-  customPalettes?: CustomThemePalettes | null
+  p: CustomColorPalette
 ): Record<string, string> {
   const isDark = effective === 'dark';
-  const normalized = normalizeCustomPalettes(customPalettes);
-  const p = isDark ? normalized.dark : normalized.light;
+  const glassOptics = computeGlassOpticalTokens(effective, p);
   const isDefault = isPaletteEqual(
     p,
     isDark ? DEFAULT_DARK_COLOR_PALETTE : DEFAULT_LIGHT_COLOR_PALETTE
@@ -416,10 +485,6 @@ export function buildThemeTokenMap(
   const liquidModalBase = mixHex(p.surfaceCard, p.appBackground, isDark ? 0.14 : 0.06);
   const liquidFloatingBase = mixHex(surfaceElevated, p.accentPrimary, isDark ? 0.095 : 0.045);
   const liquidControlBase = mixHex(surfaceElevated, p.surfaceCard, 0.52);
-  const liquidCardBase = mixHex(p.surfaceCard, p.accentPrimary, isDark ? 0.045 : 0.018);
-  const liquidBorderBase = isDark
-    ? mixHex(p.borderMuted, '#FFFFFF', 0.34)
-    : mixHex(p.borderMuted, '#FFFFFF', 0.66);
 
   const frostedSidebarBase = mixHex(
     mixHex(p.sidebarBackground, p.appBackground, isDark ? 0.24 : 0.24),
@@ -536,31 +601,33 @@ export function buildThemeTokenMap(
     '--dn-modal-bg': p.surfaceCard,
     '--dn-glow-accent': `0 4px 16px -2px ${hexToRgba(p.accentPrimary, isDark ? 0.34 : 0.3)}`,
     '--dn-glow-data': `0 4px 14px -2px ${hexToRgba(dnData, isDark ? 0.24 : 0.25)}`,
+    // Unified Liquid Glass optical tokens (polarity & luminance derived from active theme/accent)
+    ...glassOptics,
     // Adaptive UI Material tokens (used only when data-ui-material is liquid-glass or frosted-glass)
     '--ld-liquid-sidebar-bg': hexToRgba(liquidSidebarBase, isDark ? 0.54 : 0.52),
     '--ld-liquid-topbar-bg': hexToRgba(liquidTopbarBase, isDark ? 0.5 : 0.48),
     '--ld-liquid-nav-mobile-bg': hexToRgba(liquidTopbarBase, isDark ? 0.62 : 0.6),
-    '--ld-liquid-card-bg': hexToRgba(liquidCardBase, isDark ? 0.56 : 0.62),
+    '--ld-liquid-card-bg': glassOptics['--glass-bg'],
     '--ld-liquid-card-alt-bg': hexToRgba(edSurfaceAlt, isDark ? 0.42 : 0.48),
     '--ld-liquid-popover-bg': hexToRgba(liquidPopoverBase, isDark ? 0.74 : 0.74),
     '--ld-liquid-modal-bg': hexToRgba(liquidModalBase, isDark ? 0.74 : 0.72),
     '--ld-liquid-floating-bg': hexToRgba(liquidFloatingBase, isDark ? 0.58 : 0.56),
     '--ld-liquid-control-bg': hexToRgba(liquidControlBase, isDark ? 0.44 : 0.5),
     '--ld-liquid-control-hover': hexToRgba(surfaceHover, isDark ? 0.62 : 0.72),
-    '--ld-liquid-border': hexToRgba(liquidBorderBase, isDark ? 0.48 : 0.8),
-    '--ld-liquid-outer-hairline': isDark ? 'rgba(0, 0, 0, 0.38)' : 'rgba(15, 23, 42, 0.065)',
-    '--ld-liquid-inner-rim': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.48)',
-    '--ld-liquid-inner-glow': isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(255, 255, 255, 0.28)',
-    '--ld-liquid-edge-side': isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.68)',
-    '--ld-liquid-refract-bottom': isDark ? hexToRgba(p.accentPrimary, 0.12) : 'rgba(255, 255, 255, 0.52)',
-    '--ld-liquid-divider': isDark ? 'rgba(255, 255, 255, 0.09)' : hexToRgba(p.borderMuted, 0.55),
+    '--ld-liquid-border': glassOptics['--glass-border'],
+    '--ld-liquid-outer-hairline': hexToRgba(mixHex(p.appBackground, p.textPrimary, isDark ? 0.08 : 0.9), isDark ? 0.4 : 0.075),
+    '--ld-liquid-inner-rim': hexToRgba(mixHex('#FFFFFF', p.accentPrimary, isDark ? 0.14 : 0.08), Number(glassOptics['--glass-rim-opacity']) * (isDark ? 0.42 : 0.72)),
+    '--ld-liquid-inner-glow': hexToRgba(mixHex('#FFFFFF', p.accentPrimary, isDark ? 0.18 : 0.1), isDark ? 0.05 : 0.26),
+    '--ld-liquid-edge-side': hexToRgba(mixHex('#FFFFFF', p.accentPrimary, isDark ? 0.16 : 0.08), Number(glassOptics['--glass-rim-opacity']) * (isDark ? 0.62 : 0.9)),
+    '--ld-liquid-refract-bottom': isDark ? hexToRgba(p.accentPrimary, 0.14) : hexToRgba(mixHex('#FFFFFF', p.accentPrimary, 0.1), 0.52),
+    '--ld-liquid-divider': isDark ? hexToRgba(mixHex(p.borderMuted, '#FFFFFF', 0.24), 0.26) : hexToRgba(p.borderMuted, 0.55),
     '--ld-liquid-accent-rim': hexToRgba(p.accentPrimary, isDark ? 0.44 : 0.36),
     '--ld-liquid-tint-soft': hexToRgba(p.accentPrimary, isDark ? 0.12 : 0.075),
     '--ld-liquid-tint-secondary': hexToRgba(p.accentSecondary, isDark ? 0.045 : 0.03),
-    '--ld-liquid-specular': isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.96)',
-    '--ld-liquid-caustic': isDark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.42)',
-    '--ld-liquid-sheen-top': isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.3)',
-    '--ld-liquid-sheen-mid': isDark ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.07)',
+    '--ld-liquid-specular': glassOptics['--glass-highlight'],
+    '--ld-liquid-caustic': glassOptics['--glass-sheen-color'],
+    '--ld-liquid-sheen-top': hexToRgba(mixHex('#FFFFFF', p.accentPrimary, isDark ? 0.16 : 0.08), isDark ? 0.075 : 0.3),
+    '--ld-liquid-sheen-mid': hexToRgba(mixHex('#FFFFFF', p.accentPrimary, isDark ? 0.16 : 0.08), isDark ? 0.018 : 0.07),
     '--ld-liquid-ambient-primary': hexToRgba(p.accentPrimary, isDark ? 0.2 : 0.15),
     '--ld-liquid-ambient-secondary': hexToRgba(p.accentSecondary, isDark ? 0.16 : 0.125),
     '--ld-liquid-ambient-highlight': hexToRgba(p.accentHighlight, isDark ? 0.11 : 0.08),
@@ -589,6 +656,24 @@ export function buildThemeTokenMap(
     '--font-sans': DM_SANS_FONT,
     '--font-mono': DM_SANS_FONT,
   };
+}
+
+export function buildThemeTokenMap(
+  effective: 'light' | 'dark',
+  customPalettes?: CustomThemePalettes | null
+): Record<string, string> {
+  const normalized = normalizeCustomPalettes(customPalettes);
+  const p = effective === 'dark' ? normalized.dark : normalized.light;
+  const cacheKey = `${effective}|${p.appBackground}|${p.sidebarBackground}|${p.topbarBackground}|${p.surfaceCard}|${p.borderMuted}|${p.accentPrimary}|${p.accentSecondary}|${p.accentHighlight}|${p.textPrimary}|${p.textSecondary}|${p.successColor}|${p.warningColor}|${p.errorColor}`;
+  const cached = THEME_TOKEN_CACHE.get(cacheKey);
+  if (cached) return cached;
+  const computed = buildThemeTokenMapUncached(effective, p);
+  if (THEME_TOKEN_CACHE.size >= 4) {
+    const firstKey = THEME_TOKEN_CACHE.keys().next().value;
+    if (firstKey !== undefined) THEME_TOKEN_CACHE.delete(firstKey);
+  }
+  THEME_TOKEN_CACHE.set(cacheKey, computed);
+  return computed;
 }
 
 export const DEEP_ELECTRIC_DARK_TOKENS = buildThemeTokenMap('dark');
@@ -622,13 +707,19 @@ export function getStoredUiMaterial(): UiMaterial {
   }
 }
 
-export function saveStoredUiMaterial(material: UiMaterial): void {
+function writeStorageIfChanged(key: string, value: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(UI_MATERIAL_STORAGE_KEY, normalizeUiMaterial(material));
+    if (window.localStorage.getItem(key) !== value) {
+      window.localStorage.setItem(key, value);
+    }
   } catch {
     // Ignore storage quota / privacy mode failures
   }
+}
+
+export function saveStoredUiMaterial(material: UiMaterial): void {
+  writeStorageIfChanged(UI_MATERIAL_STORAGE_KEY, normalizeUiMaterial(material));
 }
 
 export function getStoredCustomPalettes(): CustomThemePalettes {
@@ -645,15 +736,10 @@ export function getStoredCustomPalettes(): CustomThemePalettes {
 }
 
 export function saveStoredCustomPalettes(palettes: CustomThemePalettes): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      CUSTOM_PALETTES_STORAGE_KEY,
-      JSON.stringify(normalizeCustomPalettes(palettes))
-    );
-  } catch {
-    // Ignore storage quota / privacy mode failures
-  }
+  writeStorageIfChanged(
+    CUSTOM_PALETTES_STORAGE_KEY,
+    JSON.stringify(normalizeCustomPalettes(palettes))
+  );
 }
 
 export function getStoredThemeCustomization(): Partial<ThemeCustomizationState> | null {
@@ -671,12 +757,7 @@ export function getStoredThemeCustomization(): Partial<ThemeCustomizationState> 
 }
 
 export function saveStoredThemeCustomization(state: ThemeCustomizationState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(THEME_CUSTOMIZATION_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota / privacy mode failures
-  }
+  writeStorageIfChanged(THEME_CUSTOMIZATION_STORAGE_KEY, JSON.stringify(state));
 }
 
 export function resolveEffectiveTheme(mode: ThemeMode): 'light' | 'dark' {
@@ -697,6 +778,9 @@ export function subscribeSystemTheme(onChange: (effective: 'light' | 'dark') => 
   mq.addEventListener('change', listener);
   return () => mq.removeEventListener('change', listener);
 }
+
+let lastAppliedCssTokens: Record<string, string> | null = null;
+let lastAppliedZoomStr: string | null = null;
 
 /**
  * Applies CSS variables for Light, Dark, or System mode using the saved custom palettes,
@@ -721,36 +805,49 @@ export function applyDeepElectricTheme(
 
   if (typeof document === 'undefined') return effective;
 
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, safeMode);
-    saveStoredUiMaterial(safeMaterial);
-    if (customPalettes) {
-      saveStoredCustomPalettes(palettes);
-    }
-    if (themeCustomization) {
-      saveStoredThemeCustomization(themeCustomization);
-    }
-  } catch {
-    // Ignore storage quota / privacy mode failures
+  writeStorageIfChanged(THEME_STORAGE_KEY, safeMode);
+  saveStoredUiMaterial(safeMaterial);
+  if (customPalettes) {
+    saveStoredCustomPalettes(palettes);
+  }
+  if (themeCustomization) {
+    saveStoredThemeCustomization(themeCustomization);
   }
 
   const root = document.documentElement;
   root.classList.toggle('dark', effective === 'dark');
   root.classList.toggle('light', effective === 'light');
-  root.setAttribute('data-theme', effective);
-  root.setAttribute('data-theme-mode', effective);
-  root.setAttribute('data-theme-preference', safeMode);
-  root.setAttribute('data-ui-material', safeMaterial);
+  if (root.getAttribute('data-theme') !== effective) {
+    root.setAttribute('data-theme', effective);
+  }
+  if (root.getAttribute('data-theme-mode') !== effective) {
+    root.setAttribute('data-theme-mode', effective);
+  }
+  if (root.getAttribute('data-theme-preference') !== safeMode) {
+    root.setAttribute('data-theme-preference', safeMode);
+  }
+  if (root.getAttribute('data-ui-material') !== safeMaterial) {
+    root.setAttribute('data-ui-material', safeMaterial);
+  }
 
   const tokens = buildThemeTokenMap(effective, palettes);
-  for (const [k, v] of Object.entries(tokens)) {
-    root.style.setProperty(k, v);
+  if (lastAppliedCssTokens !== tokens) {
+    for (const [k, v] of Object.entries(tokens)) {
+      if (!lastAppliedCssTokens || lastAppliedCssTokens[k] !== v) {
+        root.style.setProperty(k, v);
+      }
+    }
+    lastAppliedCssTokens = tokens;
   }
 
   const clampedZoom = Math.max(0.7, Math.min(1.6, Number.isFinite(uiZoom) ? uiZoom : 1));
-  root.style.setProperty('--ld-ui-zoom', String(clampedZoom));
-  if (typeof window !== 'undefined' && window.electronAPI?.setZoomFactor) {
-    window.electronAPI.setZoomFactor(clampedZoom);
+  const zoomStr = String(clampedZoom);
+  if (lastAppliedZoomStr !== zoomStr) {
+    root.style.setProperty('--ld-ui-zoom', zoomStr);
+    lastAppliedZoomStr = zoomStr;
+    if (typeof window !== 'undefined' && window.electronAPI?.setZoomFactor) {
+      window.electronAPI.setZoomFactor(clampedZoom);
+    }
   }
 
   let metaTheme = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
@@ -759,7 +856,9 @@ export function applyDeepElectricTheme(
     metaTheme.name = 'theme-color';
     document.head.appendChild(metaTheme);
   }
-  metaTheme.content = tokens['--app-background'];
+  if (metaTheme.content !== tokens['--app-background']) {
+    metaTheme.content = tokens['--app-background'];
+  }
 
   let metaScheme = document.querySelector('meta[name="color-scheme"]') as HTMLMetaElement | null;
   if (!metaScheme) {

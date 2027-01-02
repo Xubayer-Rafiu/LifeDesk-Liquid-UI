@@ -37,7 +37,8 @@ import {
   importManualSyncPacket,
 } from '../../lib/nearbySync';
 import { downloadTextFile } from '../../lib/export';
-import { BUTTON_TAP, MICRO_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { MICRO_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { SPRING_TACTILE, SPRING_WIDGET, TACTILE_TAP } from '../../motion/springs';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
 import { DevicePairingModal } from './DevicePairingModal';
@@ -262,11 +263,12 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
         </div>
 
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
           type="button"
           disabled={nearbySyncing}
           onClick={() => void onSyncAllDevices()}
-          className="inline-flex h-8 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer shrink-0"
+          className="ld-glass-primary inline-flex h-8 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer shrink-0"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${nearbySyncing && !nearbyPaused ? 'animate-spin' : ''}`} />
           {nearbySyncing ? (nearbyPaused ? 'Sync Paused' : 'Syncing…') : 'Sync All My Devices'}
@@ -276,11 +278,12 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
       {/* Controls toolbar */}
       <div className="flex flex-wrap items-center gap-1.5">
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
           type="button"
           disabled={nearbySyncing}
           onClick={() => void onSyncThisDevice()}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
+          className="ld-glass-control inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
           <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-success-text)] shrink-0" />
           Sync This Device
@@ -288,7 +291,8 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
 
         {nearbySyncing && (
           <motion.button
-            whileTap={BUTTON_TAP}
+            whileTap={prefersReduced ? undefined : TACTILE_TAP}
+            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
             type="button"
             onClick={onTogglePause}
             className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-highlight-text)] cursor-pointer"
@@ -299,18 +303,20 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
         )}
 
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
           type="button"
           disabled={nearbySyncing || failedCount === 0}
           onClick={() => void onRetryFailedDevices()}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-40 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
+          className="ld-glass-control inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-40 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
           <RotateCcw className="h-3 w-3 shrink-0" />
           Retry Failed Devices{failedCount > 0 ? ` (${failedCount})` : ''}
         </motion.button>
 
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
           type="button"
           onClick={() => setPairingOpen(true)}
           className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] hover:bg-[var(--accent-primary)]/20 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
@@ -320,10 +326,11 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
         </motion.button>
 
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
           type="button"
           onClick={() => setHistoryOpen(true)}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
+          className="ld-glass-control inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
           <History className="h-3 w-3 shrink-0" />
           View Sync History
@@ -331,7 +338,8 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
 
         {conflicts.length > 0 && (
           <motion.button
-            whileTap={BUTTON_TAP}
+            whileTap={prefersReduced ? undefined : TACTILE_TAP}
+            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
             type="button"
             onClick={onOpenConflicts}
             className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-highlight-text)] cursor-pointer"
@@ -528,17 +536,19 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
               Pair your laptop, phone, or tablet with a one-time QR code for offline-safe, two-way synchronization.
             </p>
             <motion.button
-              whileTap={BUTTON_TAP}
+              whileTap={prefersReduced ? undefined : TACTILE_TAP}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               type="button"
               onClick={() => setPairingOpen(true)}
-              className="mt-0.5 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
+              className="ld-glass-primary mt-0.5 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
             >
               <QrCode className="h-3.5 w-3.5" />
               Pair First Device
             </motion.button>
           </div>
         ) : (
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+          <div className="space-y-2 max-h-60 overflow-y-auto overflow-x-hidden pr-0.5">
+            <AnimatePresence mode="popLayout" initial={false}>
             {pairedDevices.map((device) => {
               const live = progress?.deviceStates[device.id];
               const status: NearbyDeviceStatus = live?.status || device.lastStatus || 'offline';
@@ -554,9 +564,14 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
                   : 'Local server relay';
 
               return (
-                <div
+                <motion.div
                   key={device.id}
-                  className="rounded-lg border border-[var(--border-muted)] bg-[var(--input-background)]/55 p-2.5 sm:p-3 space-y-2"
+                  layout={prefersReduced ? false : 'position'}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
+                  className="ld-inner-tile rounded-lg border border-[var(--border-muted)] bg-[var(--input-background)]/55 p-2.5 sm:p-3 space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -635,9 +650,10 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
                   {errMsg && (
                     <p className="text-[11px] text-[var(--color-error-text)] break-words">{errMsg}</p>
                   )}
-                </div>
+                </motion.div>
               );
             })}
+            </AnimatePresence>
           </div>
         )}
       </div>

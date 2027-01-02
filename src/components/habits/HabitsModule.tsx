@@ -59,12 +59,11 @@ import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
-  BUTTON_TAP,
   EASE_APPLE,
-  SPRING_CONTROL,
   VIEW_EXIT_TRANSITION,
   VIEW_TRANSITION,
 } from '../../lib/motion';
+import { SPRING_MORPH, SPRING_TACTILE, SPRING_WIDGET, TACTILE_TAP } from '../../motion/springs';
 
 type HabitsTab = 'today' | 'weekly' | 'goals' | 'analytics';
 
@@ -648,7 +647,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                   {isActive && (
                     <motion.span
                       layoutId="habits-tab-thumb"
-                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                       className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--accent-primary)]"
                       aria-hidden="true"
                     />
@@ -752,30 +751,37 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
               )}
             </div>
           ) : (
-            filteredHabits.map((habit) => {
-              const scheduled = isHabitScheduledOnDate(habit, todayKey);
-              const log = logIndex.get(getHabitLogId(habit.id, todayKey));
-              const isDone = log?.status === 'completed';
-              const isSkipped = log?.status === 'skipped';
-              const stats = statsByHabitId.get(habit.id);
-              const area = habit.areaId ? areaMap.get(habit.areaId) : undefined;
-              const linkedGoals = (habit.goalIds || []).map((id) => goalMap.get(id)).filter(Boolean) as LifeGoal[];
+            <AnimatePresence mode="popLayout" initial={false}>
+              {filteredHabits.map((habit) => {
+                const scheduled = isHabitScheduledOnDate(habit, todayKey);
+                const log = logIndex.get(getHabitLogId(habit.id, todayKey));
+                const isDone = log?.status === 'completed';
+                const isSkipped = log?.status === 'skipped';
+                const stats = statsByHabitId.get(habit.id);
+                const area = habit.areaId ? areaMap.get(habit.areaId) : undefined;
+                const linkedGoals = (habit.goalIds || []).map((id) => goalMap.get(id)).filter(Boolean) as LifeGoal[];
 
-              return (
-                <div
-                  key={habit.id}
-                  className={`ld-perf-row ld-frosted-surface rounded-xl border transition-colors p-3.5 flex flex-wrap items-center justify-between gap-3 ${
-                    isDone
-                      ? 'border-[var(--accent-primary)]/40 bg-[var(--surface-card)]'
-                      : 'border-[var(--border-muted)] bg-[var(--surface-card)]'
-                  }`}
-                >
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    {/* Complete toggle */}
-                    <motion.button
-                      type="button"
-                      whileTap={prefersReduced ? undefined : BUTTON_TAP}
-                      disabled={habit.status !== 'active'}
+                return (
+                  <motion.div
+                    key={habit.id}
+                    layout={prefersReduced ? false : 'position'}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
+                    className={`ld-perf-row ld-frosted-surface rounded-xl border transition-colors p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                      isDone
+                        ? 'border-[var(--accent-primary)]/40 bg-[var(--surface-card)]'
+                        : 'border-[var(--border-muted)] bg-[var(--surface-card)]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      {/* Complete toggle */}
+                      <motion.button
+                        type="button"
+                        whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                        disabled={habit.status !== 'active'}
                       onClick={() =>
                         onSetHabitLog(habit.id, todayKey, isDone ? null : 'completed', log?.note || '')
                       }
@@ -972,9 +978,10 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                       </button>
                     </div>
                   </div>
-                </div>
-              );
-            })
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
           )}
         </div>
       )}

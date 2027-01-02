@@ -2,7 +2,12 @@ import React, { useId } from 'react';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { Moon, Sun } from 'lucide-react';
 import { ThemeMode } from '../../types';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import {
+  SPRING_MORPH,
+  SPRING_TACTILE,
+  TACTILE_TAP,
+} from '../../motion/springs';
+import { useSpecularSheen } from '../../hooks/useSpecularSheen';
 
 interface ThemeSegmentedSwitchProps {
   value: ThemeMode;
@@ -28,6 +33,7 @@ export const ThemeSegmentedSwitch: React.FC<ThemeSegmentedSwitchProps> = ({
 }) => {
   const prefersReduced = useReducedMotion();
   const groupId = useId();
+  const { sheenStyle, handlers } = useSpecularSheen<HTMLDivElement>({ radius: 110 });
   const effectiveMode: 'light' | 'dark' =
     value === 'system' ? (isDarkActive ? 'dark' : 'light') : value;
 
@@ -36,7 +42,8 @@ export const ThemeSegmentedSwitch: React.FC<ThemeSegmentedSwitchProps> = ({
     const current = OPTIONS.find((o) => o.id === effectiveMode) || OPTIONS[0];
     return (
       <motion.button
-        whileTap={prefersReduced ? undefined : BUTTON_TAP}
+        whileTap={prefersReduced ? undefined : TACTILE_TAP}
+        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
         type="button"
         onClick={() => onChange(nextMode)}
         title={`Theme: ${value === 'system' ? `System (${current.label})` : current.label} (click to switch to ${nextMode === 'dark' ? 'Dark' : 'Light'})`}
@@ -53,16 +60,24 @@ export const ThemeSegmentedSwitch: React.FC<ThemeSegmentedSwitchProps> = ({
       <div
         role="radiogroup"
         aria-label="Appearance mode"
-        className="ld-segmented relative grid grid-cols-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1"
+        {...handlers}
+        className="ld-segmented relative grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1"
       >
+        <motion.span
+          aria-hidden="true"
+          style={sheenStyle}
+          className="ld-specular-sheen pointer-events-none absolute inset-0 z-0 rounded-[inherit] transition-opacity duration-200"
+        />
         {OPTIONS.map((opt) => {
           const active = effectiveMode === opt.id;
           return (
-            <button
+            <motion.button
               key={opt.id}
               type="button"
               role="radio"
               aria-checked={active}
+              whileTap={prefersReduced ? undefined : TACTILE_TAP}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               onClick={() => onChange(opt.id)}
               title={`${opt.label} mode`}
               className={`relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
@@ -74,14 +89,14 @@ export const ThemeSegmentedSwitch: React.FC<ThemeSegmentedSwitchProps> = ({
               {active && (
                 <motion.span
                   layoutId="theme-segmented-thumb"
-                  transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                   className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm"
                   aria-hidden="true"
                 />
               )}
               <span className="shrink-0">{opt.icon}</span>
               <span>{opt.label}</span>
-            </button>
+            </motion.button>
           );
         })}
       </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   Image as ImageIcon,
   Monitor,
@@ -29,7 +29,7 @@ import {
   resolveWallpaperBackground,
 } from '../../lib/wallpaper';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { SPRING_MORPH, SPRING_TACTILE } from '../../motion/springs';
 
 interface WallpaperSettingsPanelProps {
   wallpaper: WallpaperSettings;
@@ -328,13 +328,15 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
               ).map((opt) => {
                 const active = currentMode === opt.id;
                 return (
-                  <button
+                  <motion.button
                     key={opt.id}
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                     onClick={() => handleSelectMode(opt.id)}
-                    className={`relative z-10 inline-flex flex-1 sm:flex-none h-7 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-[color,background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+                    className={`relative z-10 inline-flex flex-1 sm:flex-none h-7 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer whitespace-nowrap ${
                       active
                         ? 'text-[var(--accent-primary-fg)]'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/70 hover:text-[var(--text-primary)]'
@@ -343,14 +345,14 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                     {active && (
                       <motion.span
                         layoutId="wallpaper-mode-thumb"
-                        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                         className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)]"
                         aria-hidden="true"
                       />
                     )}
                     {opt.icon}
                     {opt.label}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -377,46 +379,69 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
         </div>
       </div>
 
-      {wallpaper.separateMobile && (
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-muted)]/60 pt-3">
-          <span className="text-[11px] text-[var(--text-secondary)]">
-            Editing profile
-          </span>
-          <div className="relative inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-elevated)]/60 p-0.5 gap-0.5">
-            {(
-              [
-                { id: 'desktop' as const, label: 'Desktop / Tablet', icon: <Monitor className="h-3 w-3" /> },
-                { id: 'mobile' as const, label: 'Mobile', icon: <Smartphone className="h-3 w-3" /> },
-              ]
-            ).map((t) => {
-              const active = target === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTarget(t.id)}
-                  className={`relative z-10 inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
-                    active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {active && (
-                    <span
-                      className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {t.icon}
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {wallpaper.separateMobile && (
+          <motion.div
+            key="wallpaper-separate-profile"
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+            className="flex items-center justify-between gap-2 border-t border-[var(--border-muted)]/60 pt-3"
+          >
+            <span className="text-[11px] text-[var(--text-secondary)]">
+              Editing profile
+            </span>
+            <LayoutGroup id="wallpaper-profile-switch">
+              <div className="relative inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-elevated)]/60 p-0.5 gap-0.5">
+                {(
+                  [
+                    { id: 'desktop' as const, label: 'Desktop / Tablet', icon: <Monitor className="h-3 w-3" /> },
+                    { id: 'mobile' as const, label: 'Mobile', icon: <Smartphone className="h-3 w-3" /> },
+                  ]
+                ).map((t) => {
+                  const active = target === t.id;
+                  return (
+                    <motion.button
+                      key={t.id}
+                      type="button"
+                      whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                      onClick={() => setTarget(t.id)}
+                      className={`relative z-10 inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                        active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="wallpaper-profile-thumb"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                          className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {t.icon}
+                      {t.label}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Solid or Photo Preview */}
-      {currentMode !== 'none' && (
-        <div className="relative h-32 sm:h-36 w-full overflow-hidden rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)]">
+      <AnimatePresence mode="wait" initial={false}>
+        {currentMode !== 'none' && (
+          <motion.div
+            key={`wallpaper-preview-${currentMode}`}
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+            className="relative h-32 sm:h-36 w-full overflow-hidden rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)]"
+          >
           {previewBg.kind === 'solid' && previewBg.value && (
             <>
               <div
@@ -479,12 +504,21 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
               </p>
             </div>
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* SOLID BACKGROUND CONTROLS */}
+      {/* SOLID & PHOTO MODE PANELS */}
+      <AnimatePresence mode="wait" initial={false}>
       {currentMode === 'solid' && (
-        <div className="space-y-4">
+        <motion.div
+          key="wallpaper-solid-controls"
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+          className="space-y-4"
+        >
           <div className="flex flex-wrap items-center gap-3">
             <ColorPickerField
               value={displaySolidColor}
@@ -522,9 +556,11 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
               {SOLID_BACKGROUND_SWATCHES.map((swatch) => {
                 const active = activeSolidColor === swatch.color;
                 return (
-                  <button
+                  <motion.button
                     key={swatch.id}
                     type="button"
+                    whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                     onClick={() => {
                       setPreviewSolidColor(null);
                       updateProfile({ sourceType: 'solid', solidColor: swatch.color });
@@ -548,7 +584,7 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                         {swatch.tone === 'dark' ? 'Dark' : 'Light'}
                       </span>
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -562,7 +598,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   {Math.round(profile.overlayOpacity * 100)}%
                 </span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0}
                 max={0.85}
@@ -580,7 +618,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   {Math.round(profile.panelTransparency * 100)}%
                 </span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0}
                 max={0.25}
@@ -591,12 +631,19 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
               />
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* PHOTO BACKGROUND CONTROLS */}
       {currentMode === 'photo' && (
-        <div className="space-y-4">
+        <motion.div
+          key="wallpaper-photo-controls"
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+          className="space-y-4"
+        >
           {stagedAsset && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 px-3.5 py-2.5 text-xs">
               <span className="text-[var(--text-primary)]">
@@ -612,7 +659,8 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   Cancel
                 </button>
                 <motion.button
-                  whileTap={BUTTON_TAP}
+                  whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                   type="button"
                   onClick={handleApplyStaged}
                   className="rounded-md bg-[var(--accent-primary)] px-3 py-1 font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
@@ -676,9 +724,11 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
               {WALLPAPER_PRESETS.map((preset) => {
                 const active = profile.sourceType === 'preset' && profile.presetId === preset.id;
                 return (
-                  <button
+                  <motion.button
                     key={preset.id}
                     type="button"
+                    whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                     onClick={() => {
                       setStagedAsset(null);
                       updateProfile({
@@ -700,7 +750,7 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                     <div className="px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] truncate">
                       {preset.name}
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
@@ -715,7 +765,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   {Math.round(profile.opacity * 100)}%
                 </span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0.1}
                 max={1}
@@ -731,7 +783,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                 <span className="font-medium text-[var(--text-strong)]">Background Blur</span>
                 <span className="font-mono tabular-nums text-[var(--text-secondary)]">{profile.blurPx}px</span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0}
                 max={24}
@@ -749,7 +803,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   {Math.round(profile.brightness * 100)}%
                 </span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0.4}
                 max={1.5}
@@ -767,7 +823,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   {Math.round(profile.overlayOpacity * 100)}%
                 </span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0}
                 max={0.85}
@@ -785,7 +843,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                   {Math.round(profile.panelTransparency * 100)}%
                 </span>
               </div>
-              <input
+              <motion.input
+                whileTap={prefersReduced ? undefined : { scaleY: 1.08 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="range"
                 min={0}
                 max={0.4}
@@ -842,8 +902,9 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
               </select>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 };

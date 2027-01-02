@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { SPRING_CONTROL } from '../../lib/motion';
+import { SPRING_TACTILE, TACTILE_TAP } from '../../motion/springs';
 
 interface AnimatedSwitchProps {
   checked: boolean;
@@ -56,18 +56,19 @@ export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
       aria-labelledby={ariaLabelledBy}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      whileTap={prefersReduced || disabled ? undefined : { scale: 0.96 }}
-      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-      className={`relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface-card)] disabled:opacity-50 disabled:cursor-not-allowed ${
+      whileTap={prefersReduced || disabled ? undefined : TACTILE_TAP}
+      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+      className={`relative inline-flex shrink-0 items-center rounded-full transition-[background-color,box-shadow] duration-200 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface-card)] disabled:opacity-50 disabled:cursor-not-allowed ${
         isSm ? 'h-5 w-9' : 'h-6 w-11'
-      } ${trackColors} ${className}`}
+      } ${trackColors} ${checked && !disabled ? 'ld-clock-switch-glow' : ''} ${className}`}
     >
       <motion.span
+        layout
         aria-hidden="true"
         initial={false}
         animate={{ x: checked ? onX : offX }}
-        whileTap={prefersReduced || disabled ? undefined : { scaleX: 1.14, scaleY: 0.92 }}
-        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+        whileTap={prefersReduced || disabled ? undefined : { scaleX: 1.16, scaleY: 0.9 }}
+        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
         className={`pointer-events-none inline-block rounded-full bg-white shadow-sm ${
           isSm ? 'h-3.5 w-3.5' : 'h-4 w-4'
         }`}

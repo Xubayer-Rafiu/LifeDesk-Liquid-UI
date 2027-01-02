@@ -58,8 +58,10 @@ export const StarRating: React.FC<StarRatingProps> = React.memo(({
   return (
     <div
       role="group"
+      data-no-drag="true"
       aria-label={`${ariaLabel} (${current} of 5 stars)`}
       tabIndex={0}
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onMouseLeave={() => setHoverStar(null)}
       onKeyDown={handleKeyDown}

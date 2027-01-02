@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Moon, Sparkles, Sun } from 'lucide-react';
-import { SPRING_CONTROL } from '../../lib/motion';
+import { SPRING_MORPH } from '../../motion/springs';
 import {
   CustomColorPalette,
   CustomThemePalettes,
@@ -433,7 +433,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
                   {active && (
                     <motion.span
                       layoutId="palette-mode-thumb"
-                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                       className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-xs"
                       aria-hidden="true"
                     />

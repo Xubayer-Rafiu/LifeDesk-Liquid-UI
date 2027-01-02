@@ -1,4 +1,4 @@
-import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -49,12 +49,14 @@ import {
   isSubchaptersEnabled,
   mergeSubjectsIntoGroup,
   parseCommaSeparatedNames,
+  reorderChaptersByIds,
   reorderSubjectGridWidgets,
   reorderSubchaptersList,
   sortChapters,
   ungroupSelectedSubjects,
   ungroupSubjects,
 } from '../../lib/study';
+import { hasExceededDragIntent, isInteractiveWidgetTarget } from '../../lib/widgetDragGuard';
 import { playSoundOnce, unlockAudio } from '../../lib/audio';
 import { RightDrawer } from '../common/RightDrawer';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -62,8 +64,9 @@ import { ColorPickerField } from '../common/ColorPickerField';
 import { StarRating } from './StarRating';
 import { StudyChapterRowActions } from './StudyChapterItem';
 import { StudySubjectCard, StudySubjectCardActions } from './StudySubjectCard';
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { SPRING_CONTROL, SPRING_NAV, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { SPRING_WIDGET } from '../../motion/springs';
 
 interface StudyTrackerModuleProps {
   subjects: StudySubject[];
@@ -71,8 +74,10 @@ interface StudyTrackerModuleProps {
   sessions: StudySession[];
   settings: AppSettings;
   onSaveSubject: (subject: StudySubject) => Promise<void>;
+  onSaveSubjectsBatch?: (subjects: StudySubject[]) => Promise<void>;
   onDeleteSubject: (id: string) => Promise<void>;
   onSaveChapter: (chapter: StudyChapter) => Promise<void>;
+  onSaveChaptersBatch?: (chapters: StudyChapter[]) => Promise<void>;
   onDeleteChapter: (id: string) => Promise<void>;
   onSaveSession: (session: StudySession) => Promise<void>;
   onDeleteSession: (id: string) => Promise<void>;
@@ -614,8 +619,10 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
   sessions,
   settings,
   onSaveSubject,
+  onSaveSubjectsBatch,
   onDeleteSubject,
   onSaveChapter,
+  onSaveChaptersBatch,
   onDeleteChapter,
   onSaveSession,
   onDeleteSession,
@@ -629,12 +636,14 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
   );
   const [selectedSubjectTabId, setSelectedSubjectTabId] = useState<string | null>(null);
   const [draggingSubjectId, setDraggingSubjectId] = useState<string | null>(null);
+  const [settlingSubjectId, setSettlingSubjectId] = useState<string | null>(null);
   const [dragOverSubjectId, setDragOverSubjectId] = useState<string | null>(null);
   const [pointerDragPos, setPointerDragPos] = useState<{ x: number; y: number } | null>(null);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<Set<string>>(() => new Set());
   const draggingSubjectRef = useRef<string | null>(null);
   const dragOverSubjectRef = useRef<string | null>(null);
   const pointerCleanupRef = useRef<(() => void) | null>(null);
+  const dragSettleGenRef = useRef(0);
   const [draggingChapterId, setDraggingChapterId] = useState<string | null>(null);
   const [dragOverChapterId, setDragOverChapterId] = useState<string | null>(null);
   const draggingChapterRef = useRef<{ subjectId: string; chapterId: string } | null>(null);
@@ -749,9 +758,15 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
   }, []);
 
   // Persist timer state so navigation or refresh keeps running timer accurate
+  const lastSavedTimerJsonRef = useRef<string>('');
   useEffect(() => {
     try {
-      window.localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timer));
+      const serialized = JSON.stringify(timer);
+      if (serialized === lastSavedTimerJsonRef.current) return;
+      lastSavedTimerJsonRef.current = serialized;
+      if (window.localStorage.getItem(TIMER_STORAGE_KEY) !== serialized) {
+        window.localStorage.setItem(TIMER_STORAGE_KEY, serialized);
+      }
     } catch {
       // Non-fatal
     }
@@ -769,7 +784,9 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
   // Persist selected subject layout (Grid vs Tabs) locally
   useEffect(() => {
     try {
-      window.localStorage.setItem(SUBJECT_LAYOUT_STORAGE_KEY, subjectLayout);
+      if (window.localStorage.getItem(SUBJECT_LAYOUT_STORAGE_KEY) !== subjectLayout) {
+        window.localStorage.setItem(SUBJECT_LAYOUT_STORAGE_KEY, subjectLayout);
+      }
     } catch {
       // Non-fatal
     }
@@ -794,20 +811,65 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
     }
   }, [orderedSubjects, selectedSubjectTabId]);
 
+  const [dragPreviewKeys, setDragPreviewKeys] = useState<string[] | null>(null);
+  const subjectDragX = useMotionValue(0);
+  const subjectDragY = useMotionValue(0);
+  const dragSessionRef = useRef<{
+    widgetKey: string;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    baseOffsetX: number;
+    baseOffsetY: number;
+    lastSwapAt: number;
+    prevLayoutLeft: number | null;
+    prevLayoutTop: number | null;
+    pendingKeys: string[] | null;
+  } | null>(null);
+  const suppressSubjectClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
+
   const clearSubjectDrag = () => {
     if (pointerCleanupRef.current) {
       pointerCleanupRef.current();
       pointerCleanupRef.current = null;
     }
+    const releasedKey = draggingSubjectRef.current;
     draggingSubjectRef.current = null;
     dragOverSubjectRef.current = null;
+    dragSessionRef.current = null;
     setDraggingSubjectId(null);
     setDragOverSubjectId(null);
+    setDragPreviewKeys(null);
     setPointerDragPos(null);
+    if (prefersReduced || !releasedKey) {
+      dragSettleGenRef.current += 1;
+      setSettlingSubjectId(null);
+      subjectDragX.set(0);
+      subjectDragY.set(0);
+      return;
+    }
+    const gen = ++dragSettleGenRef.current;
+    setSettlingSubjectId(releasedKey);
+    const xCtrl = animate(subjectDragX, 0, SPRING_WIDGET);
+    const yCtrl = animate(subjectDragY, 0, SPRING_WIDGET);
+    void Promise.all([xCtrl.finished, yCtrl.finished]).finally(() => {
+      if (dragSettleGenRef.current === gen) {
+        setSettlingSubjectId(null);
+      }
+    });
   };
 
   useEffect(() => {
     return () => {
+      dragSettleGenRef.current += 1;
+      subjectDragX.stop();
+      subjectDragY.stop();
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+        suppressClickTimerRef.current = null;
+      }
       if (pointerCleanupRef.current) {
         pointerCleanupRef.current();
         pointerCleanupRef.current = null;
@@ -821,12 +883,51 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
         subchapterPointerCleanupRef.current = null;
       }
     };
-  }, []);
+  }, [subjectDragX, subjectDragY]);
 
   const gridWidgets = useMemo(
     () => buildSubjectGridWidgets(orderedSubjects),
     [orderedSubjects]
   );
+
+  const displayGridWidgets = useMemo(() => {
+    if (!dragPreviewKeys || dragPreviewKeys.length === 0) return gridWidgets;
+    const byKey = new Map(gridWidgets.map((w) => [w.key, w]));
+    const placed = new Set<string>();
+    const out: typeof gridWidgets = [];
+    for (const key of dragPreviewKeys) {
+      const w = byKey.get(key);
+      if (w && !placed.has(key)) {
+        placed.add(key);
+        out.push(w);
+      }
+    }
+    for (const w of gridWidgets) {
+      if (!placed.has(w.key)) out.push(w);
+    }
+    return out;
+  }, [gridWidgets, dragPreviewKeys]);
+
+  // Keep the actively dragged widget anchored under the cursor across slot swaps
+  useLayoutEffect(() => {
+    const session = dragSessionRef.current;
+    if (!session || session.prevLayoutLeft === null || session.prevLayoutTop === null) return;
+    const el = document.querySelector(
+      `[data-study-widget-key="${CSS.escape(session.widgetKey)}"]`
+    ) as HTMLElement | null;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const curTx = subjectDragX.get();
+    const curTy = subjectDragY.get();
+    const nextLayoutLeft = rect.left - curTx;
+    const nextLayoutTop = rect.top - curTy;
+    session.baseOffsetX += session.prevLayoutLeft - nextLayoutLeft;
+    session.baseOffsetY += session.prevLayoutTop - nextLayoutTop;
+    session.prevLayoutLeft = nextLayoutLeft;
+    session.prevLayoutTop = nextLayoutTop;
+    subjectDragX.set(session.lastX - session.startX + session.baseOffsetX);
+    subjectDragY.set(session.lastY - session.startY + session.baseOffsetY);
+  }, [displayGridWidgets, subjectDragX, subjectDragY]);
 
   const groupedSubjectIds = useMemo(() => {
     const ids = new Set<string>();
@@ -936,33 +1037,147 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
     showToast(`Ungrouped ${changed.length} subjects`);
   };
 
+  const saveSubjectsBatch = (records: StudySubject[]) => {
+    if (records.length === 0) return;
+    if (onSaveSubjectsBatch) {
+      void onSaveSubjectsBatch(records);
+      return;
+    }
+    for (const record of records) {
+      void onSaveSubject(record);
+    }
+  };
+
   const reorderSubjects = (sourceKey: string, targetKey: string) => {
     if (!sourceKey || !targetKey || sourceKey === targetKey) return;
     const nowIso = new Date().toISOString();
     const changed = reorderSubjectGridWidgets(orderedSubjects, sourceKey, targetKey, nowIso);
-    for (const record of changed) {
-      void onSaveSubject(record);
-    }
+    saveSubjectsBatch(changed);
   };
 
   const reorderSubjectsRef = useRef(reorderSubjects);
   reorderSubjectsRef.current = reorderSubjects;
 
+  const commitWidgetOrderKeys = (orderedKeys: string[]) => {
+    const byKey = new Map(gridWidgets.map((w) => [w.key, w]));
+    const nextWidgets: typeof gridWidgets = [];
+    const seen = new Set<string>();
+    for (const k of orderedKeys) {
+      const w = byKey.get(k);
+      if (w && !seen.has(k)) {
+        seen.add(k);
+        nextWidgets.push(w);
+      }
+    }
+    for (const w of gridWidgets) {
+      if (!seen.has(w.key)) nextWidgets.push(w);
+    }
+    const nowIso = new Date().toISOString();
+    const changed: StudySubject[] = [];
+    let cursor = 0;
+    for (const w of nextWidgets) {
+      for (const subj of w.subjects) {
+        if (subj.order !== cursor) {
+          changed.push({ ...subj, order: cursor, updatedAt: nowIso });
+        }
+        cursor++;
+      }
+    }
+    saveSubjectsBatch(changed);
+  };
+
+  const commitWidgetOrderKeysRef = useRef(commitWidgetOrderKeys);
+  commitWidgetOrderKeysRef.current = commitWidgetOrderKeys;
+  const gridWidgetsRef = useRef(gridWidgets);
+  gridWidgetsRef.current = gridWidgets;
+
+  const markSuppressSubjectClick = () => {
+    suppressSubjectClickRef.current = true;
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+      suppressClickTimerRef.current = null;
+    }
+  };
+
+  const scheduleClearSuppressSubjectClick = () => {
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+    }
+    suppressClickTimerRef.current = window.setTimeout(() => {
+      suppressSubjectClickRef.current = false;
+      suppressClickTimerRef.current = null;
+    }, 150);
+  };
+
+  const shouldSuppressSubjectClick = () => {
+    if (!suppressSubjectClickRef.current) return false;
+    suppressSubjectClickRef.current = false;
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+      suppressClickTimerRef.current = null;
+    }
+    return true;
+  };
+
   const startSubjectPointerDrag = (e: React.PointerEvent<HTMLElement>, widgetKey: string) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    e.preventDefault();
-    e.stopPropagation();
 
-    clearSubjectDrag();
-    draggingSubjectRef.current = widgetKey;
-    setDraggingSubjectId(widgetKey);
-    setPointerDragPos({ x: e.clientX, y: e.clientY });
+    if (pointerCleanupRef.current) {
+      pointerCleanupRef.current();
+      pointerCleanupRef.current = null;
+    }
 
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragActive = false;
     const prevUserSelect = document.body.style.userSelect;
-    document.body.style.userSelect = 'none';
+
+    const activateDrag = () => {
+      dragActive = true;
+      dragSettleGenRef.current += 1;
+      setSettlingSubjectId(null);
+      markSuppressSubjectClick();
+      document.body.style.userSelect = 'none';
+      const initialKeys = gridWidgetsRef.current.map((w) => w.key);
+      const el = document.querySelector(
+        `[data-study-widget-key="${CSS.escape(widgetKey)}"]`
+      ) as HTMLElement | null;
+      const rect = el ? el.getBoundingClientRect() : null;
+      dragSessionRef.current = {
+        widgetKey,
+        startX,
+        startY,
+        lastX: startX,
+        lastY: startY,
+        baseOffsetX: 0,
+        baseOffsetY: 0,
+        lastSwapAt: 0,
+        prevLayoutLeft: rect ? rect.left : null,
+        prevLayoutTop: rect ? rect.top : null,
+        pendingKeys: initialKeys,
+      };
+      subjectDragX.stop();
+      subjectDragY.stop();
+      subjectDragX.set(0);
+      subjectDragY.set(0);
+      draggingSubjectRef.current = widgetKey;
+      setDraggingSubjectId(widgetKey);
+      setDragPreviewKeys(initialKeys);
+    };
 
     const onPointerMove = (ev: PointerEvent) => {
-      setPointerDragPos({ x: ev.clientX, y: ev.clientY });
+      if (!dragActive) {
+        if (!hasExceededDragIntent(startX, startY, ev.clientX, ev.clientY)) return;
+        activateDrag();
+      }
+      const session = dragSessionRef.current;
+      if (!session) return;
+
+      session.lastX = ev.clientX;
+      session.lastY = ev.clientY;
+      subjectDragX.set(ev.clientX - session.startX + session.baseOffsetX);
+      subjectDragY.set(ev.clientY - session.startY + session.baseOffsetY);
+
       const stack = document.elementsFromPoint(ev.clientX, ev.clientY);
       let foundTarget: string | null = null;
       for (const el of stack) {
@@ -971,36 +1186,81 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
           const key = widgetEl.getAttribute('data-study-widget-key');
           if (key && key !== widgetKey) {
             foundTarget = key;
+            break;
           }
-          break;
         }
       }
+
       if (dragOverSubjectRef.current !== foundTarget) {
         dragOverSubjectRef.current = foundTarget;
         setDragOverSubjectId(foundTarget);
       }
+
+      const nowMs = performance.now();
+      if (
+        foundTarget &&
+        session.pendingKeys &&
+        nowMs - session.lastSwapAt >= 160
+      ) {
+        const keys = [...session.pendingKeys];
+        const sourceIdx = keys.indexOf(widgetKey);
+        const targetIdx = keys.indexOf(foundTarget);
+        if (sourceIdx !== -1 && targetIdx !== -1 && sourceIdx !== targetIdx) {
+          const draggedEl = document.querySelector(
+            `[data-study-widget-key="${CSS.escape(widgetKey)}"]`
+          ) as HTMLElement | null;
+          if (draggedEl) {
+            const rect = draggedEl.getBoundingClientRect();
+            session.prevLayoutLeft = rect.left - subjectDragX.get();
+            session.prevLayoutTop = rect.top - subjectDragY.get();
+          }
+          const [moved] = keys.splice(sourceIdx, 1);
+          keys.splice(targetIdx, 0, moved);
+          session.pendingKeys = keys;
+          session.lastSwapAt = nowMs;
+          setDragPreviewKeys(keys);
+        }
+      }
     };
 
     const finishDrag = () => {
-      const sourceKey = draggingSubjectRef.current;
-      const targetKey = dragOverSubjectRef.current;
+      const session = dragSessionRef.current;
+      const finalKeys = dragActive ? session?.pendingKeys ?? null : null;
+      const baseKeys = gridWidgetsRef.current.map((w) => w.key);
+      if (dragActive) {
+        scheduleClearSuppressSubjectClick();
+      }
+      if (
+        finalKeys &&
+        finalKeys.length === baseKeys.length &&
+        finalKeys.some((k, idx) => k !== baseKeys[idx])
+      ) {
+        commitWidgetOrderKeysRef.current(finalKeys);
+      }
       clearSubjectDrag();
-      if (sourceKey && targetKey && sourceKey !== targetKey) {
-        reorderSubjectsRef.current(sourceKey, targetKey);
+    };
+
+    const cancelDrag = () => {
+      if (dragActive) {
+        scheduleClearSuppressSubjectClick();
+        clearSubjectDrag();
+      } else if (pointerCleanupRef.current) {
+        pointerCleanupRef.current();
+        pointerCleanupRef.current = null;
       }
     };
 
     const cleanup = () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('pointercancel', clearSubjectDrag);
+      window.removeEventListener('pointercancel', cancelDrag);
       document.body.style.userSelect = prevUserSelect;
     };
 
     pointerCleanupRef.current = cleanup;
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', finishDrag, { once: true });
-    window.addEventListener('pointercancel', clearSubjectDrag, { once: true });
+    window.addEventListener('pointercancel', cancelDrag, { once: true });
   };
 
   const moveSubjectByOffset = (widgetKey: string, delta: -1 | 1) => {
@@ -1066,12 +1326,37 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
     const [moved] = list.splice(sourceIdx, 1);
     list.splice(targetIdx, 0, moved);
     const nowIso = new Date().toISOString();
+    const changedChapters: StudyChapter[] = [];
     list.forEach((ch, idx) => {
       if (ch.order !== idx) {
-        void onSaveChapter({ ...ch, order: idx, updatedAt: nowIso });
+        changedChapters.push({ ...ch, order: idx, updatedAt: nowIso });
       }
     });
+    if (changedChapters.length > 0) {
+      if (onSaveChaptersBatch) {
+        void onSaveChaptersBatch(changedChapters);
+      } else {
+        for (const ch of changedChapters) void onSaveChapter(ch);
+      }
+    }
     if (subj && (subj.chapterSort || 'custom') !== 'custom') {
+      void onSaveSubject({ ...subj, chapterSort: 'custom', updatedAt: nowIso });
+    }
+  };
+
+  const reorderChaptersByOrderIds = (subjectId: string, orderedIds: string[]) => {
+    const subj = subjectMap.get(subjectId);
+    const currentView = chaptersBySubject.get(subjectId) || [];
+    const nowIso = new Date().toISOString();
+    const changed = reorderChaptersByIds(currentView, orderedIds, nowIso);
+    if (changed.length > 0) {
+      if (onSaveChaptersBatch) {
+        void onSaveChaptersBatch(changed);
+      } else {
+        for (const ch of changed) void onSaveChapter(ch);
+      }
+    }
+    if (changed.length > 0 && subj && (subj.chapterSort || 'custom') !== 'custom') {
       void onSaveSubject({ ...subj, chapterSort: 'custom', updatedAt: nowIso });
     }
   };
@@ -1800,6 +2085,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
   const subjectActionsRef = useRef<StudySubjectCardActions>({} as StudySubjectCardActions);
   subjectActionsRef.current = {
     onStartSubjectDrag: startSubjectPointerDrag,
+    onShouldSuppressSubjectClick: shouldSuppressSubjectClick,
     onMoveSubjectByOffset: moveSubjectByOffset,
     onToggleSubjectExpanded: (subjectId, nextExpanded) =>
       setExpandedSubjects((prev) => ({ ...prev, [subjectId]: nextExpanded })),
@@ -1814,6 +2100,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
         extraCount: chapterCount,
       }),
     onChangeChapterSort: handleChangeChapterSort,
+    onReorderChapters: reorderChaptersByOrderIds,
     onChangeChapterDraft: (subjectId, value) =>
       setChapterDrafts((prev) => ({ ...prev, [subjectId]: value })),
     onChangeChapterDueDraft: (subjectId, value) =>
@@ -2155,6 +2442,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
               const expanded = isTabsSingle ? true : expandedSubjects[subject.id] !== false;
               const isSelected = selectedSubjectIds.has(subject.id);
               const isDraggingThis = !isTabsSingle && !inGroup && draggingSubjectId === subject.id;
+              const isSettlingThis = !isTabsSingle && !inGroup && settlingSubjectId === subject.id;
               const isDropTarget =
                 !isTabsSingle &&
                 !inGroup &&
@@ -2206,7 +2494,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                   key={subject.id}
                   subject={subject}
                   widgetIdx={widgetIdx}
-                  totalWidgets={gridWidgets.length}
+                  totalWidgets={displayGridWidgets.length}
                   isTabsSingle={isTabsSingle}
                   inGroup={inGroup}
                   subjChapters={subjChapters}
@@ -2216,7 +2504,12 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                   chapterRenderLimit={chapterRenderLimit}
                   isSelected={isSelected}
                   isDraggingThis={isDraggingThis}
+                  isSettlingThis={isSettlingThis}
+                  isAnySubjectDragging={draggingSubjectId !== null}
+                  isAnySubjectSettling={settlingSubjectId !== null}
                   isDropTarget={isDropTarget}
+                  dragMotionX={isDraggingThis || isSettlingThis ? subjectDragX : undefined}
+                  dragMotionY={isDraggingThis || isSettlingThis ? subjectDragY : undefined}
                   chapterDraft={chapterDrafts[subject.id] || ''}
                   chapterDueDraft={chapterDueDrafts[subject.id] || ''}
                   focusedChapterId={focusedChapterId}
@@ -2320,6 +2613,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
               <>
                 <AnimatePresence mode="wait" initial={false}>
                 {subjectLayout === 'grid' ? (
+                  <LayoutGroup id="study-subjects-grid">
                   <motion.div
                     key="subjects-grid"
                     initial={prefersReduced ? { opacity: 0 } : { opacity: 0.9, y: 4 }}
@@ -2328,12 +2622,14 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                     transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                     className="grid gap-4 items-start grid-flow-row-dense [grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))]"
                   >
-                    {gridWidgets.map((widget, wIdx) => {
+                    {displayGridWidgets.map((widget, wIdx) => {
                       if (widget.kind === 'single') {
                         return renderSubjectCard(widget.subject, wIdx, false);
                       }
 
                       const isGroupDragging = draggingSubjectId === widget.key;
+                      const isGroupSettling = settlingSubjectId === widget.key;
+                      const isGroupElevated = isGroupDragging || isGroupSettling;
                       const isGroupDropTarget =
                         dragOverSubjectId === widget.key &&
                         draggingSubjectId !== null &&
@@ -2349,30 +2645,53 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                       const groupTitle = widget.subjects.map((s) => s.name).join(' · ');
 
                       return (
-                        <section
+                        <motion.section
                           key={widget.key}
+                          layout={isGroupElevated || prefersReduced ? false : 'position'}
+                          animate={prefersReduced ? undefined : { scale: isGroupDragging ? 1.02 : 1 }}
+                          transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
+                          onPointerDown={(e) => {
+                            if (e.button !== 0 && e.pointerType === 'mouse') return;
+                            if (isInteractiveWidgetTarget(e.target)) return;
+                            startSubjectPointerDrag(e, widget.key);
+                          }}
                           data-study-widget-key={widget.key}
-                          className={`ld-group-shell ${spanClass} min-w-0 rounded-2xl border p-2.5 space-y-2.5 bg-[var(--surface-elevated)]/55 transition-[transform,opacity,border-color,box-shadow] duration-150 ${
+                          style={
+                            isGroupElevated
+                              ? {
+                                  x: subjectDragX,
+                                  y: subjectDragY,
+                                  zIndex: isGroupDragging ? 30 : 25,
+                                  boxShadow: isGroupDragging
+                                    ? '0 14px 30px -10px color-mix(in srgb, var(--accent-primary) 28%, rgba(15, 23, 42, 0.24)), inset 0 1px 0 var(--glass-highlight, transparent)'
+                                    : undefined,
+                                }
+                              : { zIndex: 1 }
+                          }
+                          className={`ld-group-shell relative ${spanClass} min-w-0 rounded-2xl border p-2.5 space-y-2.5 bg-[var(--surface-elevated)]/55 transition-colors duration-150 ${
                             isGroupDropTarget
-                              ? 'scale-[1.005] border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
+                              ? 'border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
                               : isGroupDragging
-                              ? 'scale-[0.985] opacity-55 border-[var(--accent-primary)]/60 ring-2 ring-[var(--accent-primary)]/25 shadow-lg'
+                              ? 'cursor-grabbing border-[var(--accent-primary)]/65 ring-1 ring-[var(--accent-primary)]/30 select-none'
                               : 'border-[var(--border-muted)]'
                           }`}
                         >
                           {/* Grouped Widget Header */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-1 cursor-grab active:cursor-grabbing">
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <button
                                 type="button"
-                                onPointerDown={(e) => startSubjectPointerDrag(e, widget.key)}
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  startSubjectPointerDrag(e, widget.key);
+                                }}
                                 onKeyDown={(e) => {
                                   if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && wIdx > 0) {
                                     e.preventDefault();
                                     moveSubjectByOffset(widget.key, -1);
                                   } else if (
                                     (e.key === 'ArrowRight' || e.key === 'ArrowDown') &&
-                                    wIdx < gridWidgets.length - 1
+                                    wIdx < displayGridWidgets.length - 1
                                   ) {
                                     e.preventDefault();
                                     moveSubjectByOffset(widget.key, 1);
@@ -2396,6 +2715,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
 
                             <button
                               type="button"
+                              onPointerDown={(e) => e.stopPropagation()}
                               onClick={() => void handleUngroupSubjects(widget.groupId)}
                               className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] px-2.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0"
                               title="Ungroup into separate subject widgets"
@@ -2411,36 +2731,11 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                               renderSubjectCard(member, wIdx, false, { inGroup: true })
                             )}
                           </div>
-                        </section>
+                        </motion.section>
                       );
                     })}
-
-                    {draggingWidgetObj && pointerDragPos && (
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          left: pointerDragPos.x + 12,
-                          top: pointerDragPos.y + 12,
-                        }}
-                        className="pointer-events-none fixed z-[90] flex items-center gap-2 rounded-xl border border-[var(--accent-primary)]/60 bg-[var(--surface-card)] px-3 py-2 shadow-xl"
-                      >
-                        <div className="flex items-center -space-x-1 shrink-0">
-                          {draggingWidgetObj.subjects.map((s) => (
-                            <span
-                              key={s.id}
-                              className="h-2.5 w-2.5 rounded-full ring-1 ring-[var(--surface-card)]"
-                              style={{ backgroundColor: s.color }}
-                            />
-                          ))}
-                        </div>
-                        <span className="max-w-[240px] truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {draggingWidgetObj.kind === 'group'
-                            ? `${draggingWidgetObj.subjects.map((s) => s.name).join(' · ')} (${draggingWidgetObj.subjects.length})`
-                            : draggingWidgetObj.subject.name}
-                        </span>
-                      </div>
-                    )}
                   </motion.div>
+                  </LayoutGroup>
                 ) : (
                   <motion.div
                     key="subjects-tabs"
@@ -2579,7 +2874,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                 )}
                 </AnimatePresence>
 
-              {pointerDragPos && (draggingChapterObj || draggingSubchapterObj) && (
+              {pointerDragPos && draggingSubchapterObj && (
                 <div
                   aria-hidden="true"
                   style={{
@@ -2590,7 +2885,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                 >
                   <GripVertical className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
                   <span className="max-w-[240px] truncate text-xs font-semibold text-[var(--text-primary)]">
-                    {draggingChapterObj ? draggingChapterObj.title : draggingSubchapterObj?.title}
+                    {draggingSubchapterObj.title}
                   </span>
                 </div>
               )}

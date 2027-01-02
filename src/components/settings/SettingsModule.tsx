@@ -1,6 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import { MICRO_TRANSITION, SPRING_CONTROL, SPRING_NAV } from '../../lib/motion';
+import { MICRO_TRANSITION } from '../../lib/motion';
+import { SPRING_MORPH, SPRING_TACTILE } from '../../motion/springs';
 import {
   Bell,
   Check,
@@ -489,7 +490,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setStatusMessage(null)}
-                className="rounded p-0.5 hover:bg-black/5 dark:hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
+                className="rounded p-0.5 hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
                 aria-label="Dismiss error message"
               >
                 <X className="h-3.5 w-3.5" />
@@ -599,13 +600,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                 ).map((opt) => {
                   const active = settings.theme === opt.id;
                   return (
-                    <button
+                    <motion.button
                       key={opt.id}
                       type="button"
                       role="radio"
                       aria-checked={active}
+                      whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                       onClick={() => onUpdateSettings({ theme: opt.id })}
-                      className={`relative z-10 inline-flex h-7.5 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-[color,background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.97] cursor-pointer ${
+                      className={`relative z-10 inline-flex h-7.5 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer ${
                         active
                           ? 'text-[var(--accent-primary-fg)]'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/70 hover:text-[var(--text-primary)]'
@@ -614,14 +617,14 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                       {active && (
                         <motion.span
                           layoutId="settings-theme-thumb"
-                          transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                          transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                           className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)]"
                           aria-hidden="true"
                         />
                       )}
                       {opt.icon}
                       {opt.label}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -652,18 +655,21 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                     id: 'default' as UiMaterial,
                     title: 'Default',
                     subtitle: 'Solid, crisp surfaces with classic contrast.',
+                    detail: 'Opaque surfaces and crisp borders for maximum visual clarity.',
                     icon: <Layers className="h-3.5 w-3.5" />,
                   },
                   {
                     id: 'liquid-glass' as UiMaterial,
                     title: 'Liquid Glass',
                     subtitle: 'Glossy translucent glass and dimensional numerals.',
+                    detail: 'Specular edge highlights and theme-tinted translucent depth.',
                     icon: <Droplets className="h-3.5 w-3.5" />,
                   },
                   {
                     id: 'frosted-glass' as UiMaterial,
                     title: 'Frosted Glass',
                     subtitle: 'Soft matte diffused blur with restrained depth.',
+                    detail: 'Diffused matte translucency with subtle inner edge definition.',
                     icon: <Sparkles className="h-3.5 w-3.5" />,
                   },
                 ]
@@ -671,25 +677,36 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                 const activeMaterial: UiMaterial = settings.uiMaterial ?? 'default';
                 const active = activeMaterial === opt.id;
                 return (
-                  <button
+                  <motion.button
                     key={opt.id}
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    whileHover={prefersReduced ? undefined : { y: -1 }}
+                    whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                     onClick={() => onUpdateSettings({ uiMaterial: opt.id })}
-                    className={`group relative flex flex-col text-left rounded-xl border p-2.5 transition-[border-color,background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.985] cursor-pointer ${
+                    className={`group relative flex flex-col text-left rounded-xl border p-2.5 transition-[border-color,background-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer ${
                       active
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/8'
+                        ? 'border-[var(--accent-primary)]'
                         : 'border-[var(--border-muted)] bg-[var(--app-background)]/70 hover:border-[var(--accent-primary)]/45 hover:bg-[var(--surface-hover)]/45'
                     }`}
                   >
                     {active && (
-                      <motion.span
-                        layoutId="settings-material-active-ring"
-                        transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -inset-px rounded-xl ring-1.5 ring-[var(--accent-primary)]/75"
-                      />
+                      <>
+                        <motion.span
+                          layoutId="settings-material-active-bg"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--accent-primary)]/8"
+                        />
+                        <motion.span
+                          layoutId="settings-material-active-ring"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-px rounded-xl ring-1.5 ring-[var(--accent-primary)]/75"
+                        />
+                      </>
                     )}
                     {/* Compact Material Preview Thumbnail */}
                     <div
@@ -814,7 +831,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="relative z-10 flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                         <span className={active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : 'text-[var(--text-secondary)]'}>
                           {opt.icon}
@@ -822,24 +839,65 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                         {opt.title}
                       </span>
                       <span
-                        className={`inline-flex h-4 w-4 items-center justify-center rounded-full shrink-0 transition-[opacity,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] ${
+                        className={`inline-flex h-4 w-4 items-center justify-center rounded-full shrink-0 transition-colors [transition-duration:var(--duration-fast)] ${
                           active
-                            ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] opacity-100 scale-100'
-                            : 'border border-[var(--border-muted)] opacity-45 scale-90'
+                            ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                            : 'border border-[var(--border-muted)] opacity-45'
                         }`}
                         aria-hidden="true"
                       >
-                        {active && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                        <AnimatePresence initial={false}>
+                          {active && (
+                            <motion.span
+                              key="check"
+                              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
+                              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                              className="inline-flex"
+                            >
+                              <Check className="h-2.5 w-2.5 stroke-[3]" />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                    <p className="relative z-10 mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
                       {opt.subtitle}
                     </p>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
           </LayoutGroup>
+
+          <AnimatePresence mode="wait" initial={false}>
+            {(() => {
+              const activeMat: UiMaterial = settings.uiMaterial ?? 'default';
+              const activeDesc =
+                activeMat === 'liquid-glass'
+                  ? 'Liquid Glass active — specular rim highlights and theme-bound translucency are live across cards and bars.'
+                  : activeMat === 'frosted-glass'
+                  ? 'Frosted Glass active — diffused matte glass panels with subtle inner edge contrast are live.'
+                  : 'Default material active — solid, high-contrast surfaces with classic borders.';
+              return (
+                <motion.p
+                  key={activeMat}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={
+                    prefersReduced
+                      ? { opacity: 0, transition: { duration: 0 } }
+                      : { opacity: 0, y: -4, transition: { duration: 0.12, ease: 'easeOut' } }
+                  }
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                  className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-muted)]/60 pt-2.5"
+                >
+                  {activeDesc}
+                </motion.p>
+              );
+            })()}
+          </AnimatePresence>
         </section>
 
         {/* Background Appearance (compact inline row) */}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { Check } from 'lucide-react';
-import { SPRING_NAV } from '../../lib/motion';
+import { SPRING_MORPH } from '../../motion/springs';
 import { ThemePreset } from '../../lib/themePresets';
 import { getReadableOnColor } from '../../lib/themes';
 
@@ -35,7 +35,7 @@ const ThemePresetCard: React.FC<{
       {isActive && (
         <motion.span
           layoutId="theme-preset-active-ring"
-          transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
+          transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
           aria-hidden="true"
           className="pointer-events-none absolute -inset-px rounded-xl ring-2 ring-[var(--accent-primary)]"
         />

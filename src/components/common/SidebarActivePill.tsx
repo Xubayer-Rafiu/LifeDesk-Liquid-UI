@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
-import { SPRING_NAV } from '../../lib/motion';
+import { SPRING_MORPH } from '../../motion/springs';
 
 interface SidebarActivePillProps {
   /** Container element that holds the pill and serves as its positioning parent. */
@@ -110,9 +110,9 @@ export const SidebarActivePill: React.FC<SidebarActivePillProps> = ({
     if (shouldSpring) {
       activeControlsRef.current?.stop();
       heightControlsRef.current?.stop();
-      activeControlsRef.current = animate(y, offsetY, SPRING_NAV);
+      activeControlsRef.current = animate(y, offsetY, SPRING_MORPH);
       if (Math.abs(height.get() - targetH) > 0.5) {
-        heightControlsRef.current = animate(height, targetH, SPRING_NAV);
+        heightControlsRef.current = animate(height, targetH, SPRING_MORPH);
       } else {
         height.set(targetH);
       }

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MotionValue, Reorder, motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -11,6 +12,8 @@ import {
 } from 'lucide-react';
 import { ChapterSortMode, StudyChapter, StudySubject } from '../../types';
 import { formatCompactStudyTime } from '../../lib/study';
+import { isInteractiveWidgetTarget } from '../../lib/widgetDragGuard';
+import { SPRING_WIDGET } from '../../motion/springs';
 import { SmoothCollapse } from '../common/SmoothCollapse';
 import { StarRating } from './StarRating';
 import { StudyChapterItem, StudyChapterRowActions } from './StudyChapterItem';
@@ -25,6 +28,7 @@ export interface StudySubjectStats {
 
 export interface StudySubjectCardActions {
   onStartSubjectDrag: (e: React.PointerEvent<HTMLElement>, subjectId: string) => void;
+  onShouldSuppressSubjectClick: () => boolean;
   onMoveSubjectByOffset: (subjectId: string, delta: -1 | 1) => void;
   onToggleSubjectExpanded: (subjectId: string, nextExpanded: boolean) => void;
   onRateSubject: (subject: StudySubject, next: number) => Promise<void> | void;
@@ -32,6 +36,7 @@ export interface StudySubjectCardActions {
   onEditSubjectDrawer: (subject: StudySubject) => void;
   onRequestDeleteSubject: (subject: StudySubject, chapterCount: number) => void;
   onChangeChapterSort: (subject: StudySubject, sortMode: ChapterSortMode) => Promise<void> | void;
+  onReorderChapters: (subjectId: string, orderedIds: string[]) => void;
   onChangeChapterDraft: (subjectId: string, value: string) => void;
   onChangeChapterDueDraft: (subjectId: string, value: string) => void;
   onQuickAddChapter: (subjectId: string) => Promise<void> | void;
@@ -50,7 +55,12 @@ export interface StudySubjectCardProps {
   chapterRenderLimit: number | null;
   isSelected: boolean;
   isDraggingThis: boolean;
+  isSettlingThis: boolean;
+  isAnySubjectDragging: boolean;
+  isAnySubjectSettling: boolean;
   isDropTarget: boolean;
+  dragMotionX?: MotionValue<number>;
+  dragMotionY?: MotionValue<number>;
   chapterDraft: string;
   chapterDueDraft: string;
   focusedChapterId: string | null;
@@ -80,7 +90,12 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
   chapterRenderLimit,
   isSelected,
   isDraggingThis,
+  isSettlingThis,
+  isAnySubjectDragging,
+  isAnySubjectSettling,
   isDropTarget,
+  dragMotionX,
+  dragMotionY,
   chapterDraft,
   chapterDueDraft,
   focusedChapterId,
@@ -94,38 +109,115 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
   chapterActionsRef,
   subjectActionsRef,
 }) => {
+  const prefersReduced = useReducedMotion();
   const chaptersHydrated = chapterRenderLimit === null || chapterRenderLimit > 0;
-  const visibleChapters =
+  const baseVisibleChapters =
     chapterRenderLimit === null
       ? subjChapters
       : chapterRenderLimit <= 0
       ? []
       : subjChapters.slice(0, chapterRenderLimit);
 
+  const [chapterOrderPreview, setChapterOrderPreview] = useState<StudyChapter[] | null>(null);
+  const isChapterReorderingRef = useRef(false);
+  const latestChapterOrderRef = useRef<string[] | null>(null);
+
+  useEffect(() => {
+    if (!isChapterReorderingRef.current) {
+      setChapterOrderPreview(null);
+      latestChapterOrderRef.current = null;
+    }
+  }, [subjChapters, chapterRenderLimit]);
+
+  const displayChapters = chapterOrderPreview ?? baseVisibleChapters;
+
+  const handleChapterReorderPreview = (next: StudyChapter[]) => {
+    setChapterOrderPreview(next);
+    latestChapterOrderRef.current = next.map((c) => c.id);
+  };
+
+  const handleChapterDragStart = () => {
+    isChapterReorderingRef.current = true;
+    setChapterOrderPreview(baseVisibleChapters);
+    latestChapterOrderRef.current = baseVisibleChapters.map((c) => c.id);
+  };
+
+  const handleChapterDragEnd = () => {
+    const nextIds = latestChapterOrderRef.current;
+    isChapterReorderingRef.current = false;
+    latestChapterOrderRef.current = null;
+    if (nextIds) {
+      const prevIds = baseVisibleChapters.map((c) => c.id);
+      const changed =
+        nextIds.length === prevIds.length && nextIds.some((id, idx) => id !== prevIds[idx]);
+      if (changed) {
+        subjectActionsRef.current.onReorderChapters(subject.id, nextIds);
+        return;
+      }
+    }
+    setChapterOrderPreview(null);
+  };
+
+  const canDragCard = !isTabsSingle && !inGroup;
+
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!canDragCard) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (isInteractiveWidgetTarget(e.target)) return;
+    subjectActionsRef.current.onStartSubjectDrag(e, subject.id);
+  };
+
+  const isElevatedDrag = isDraggingThis || isSettlingThis;
+
   return (
-    <article
+    <motion.article
+      layout={isElevatedDrag || prefersReduced || isTabsSingle || inGroup ? false : 'position'}
+      animate={prefersReduced ? undefined : { scale: isDraggingThis ? 1.02 : 1 }}
+      transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
+      onPointerDown={handleCardPointerDown}
       data-study-subject-card={isTabsSingle ? undefined : subject.id}
       data-study-widget-key={isTabsSingle || inGroup ? undefined : subject.id}
+      style={
+        isElevatedDrag && dragMotionX && dragMotionY
+          ? {
+              x: dragMotionX,
+              y: dragMotionY,
+              zIndex: isDraggingThis ? 30 : 25,
+              boxShadow: isDraggingThis
+                ? '0 14px 30px -10px color-mix(in srgb, var(--accent-primary) 28%, rgba(15, 23, 42, 0.24)), inset 0 1px 0 var(--glass-highlight, transparent)'
+                : undefined,
+            }
+          : { zIndex: 1 }
+      }
       className={`${
-        !isTabsSingle && widgetIdx >= 3 ? 'ld-perf-section ' : ''
-      }ld-frosted-surface flex flex-col rounded-2xl border bg-[var(--surface-card)] overflow-hidden min-w-0 transition-[colors,transform,opacity] duration-150 ${
+        !isTabsSingle && !isAnySubjectDragging && !isAnySubjectSettling && !isElevatedDrag && widgetIdx >= 3
+          ? 'ld-perf-section '
+          : ''
+      }ld-frosted-surface relative flex flex-col rounded-2xl border bg-[var(--surface-card)] overflow-hidden min-w-0 transition-colors duration-150 ${
         isDraggingThis
-          ? 'scale-[0.97] opacity-55 border-[var(--accent-primary)]/60 ring-2 ring-[var(--accent-primary)]/25 shadow-lg'
+          ? 'cursor-grabbing border-[var(--accent-primary)]/65 ring-1 ring-[var(--accent-primary)]/30 select-none'
           : isSelected
           ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35'
           : isDropTarget
-          ? 'scale-[1.01] border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
+          ? 'border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35 shadow-md'
           : 'border-[var(--border-muted)]'
       }`}
     >
       {/* Subject Header */}
-      <div className="border-b border-[var(--border-muted)]/70 px-3.5 py-3 space-y-2.5">
+      <div
+        className={`border-b border-[var(--border-muted)]/70 px-3.5 py-3 space-y-2.5 ${
+          canDragCard ? (isDraggingThis ? 'cursor-grabbing' : 'cursor-grab') : ''
+        }`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-1.5 min-w-0 flex-1">
-            {!isTabsSingle && !inGroup && (
+            {canDragCard && (
               <button
                 type="button"
-                onPointerDown={(e) => subjectActionsRef.current.onStartSubjectDrag(e, subject.id)}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  subjectActionsRef.current.onStartSubjectDrag(e, subject.id);
+                }}
                 onKeyDown={(e) => {
                   if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && widgetIdx > 0) {
                     e.preventDefault();
@@ -151,15 +243,19 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
               onClick={
                 isTabsSingle
                   ? undefined
-                  : () => subjectActionsRef.current.onToggleSubjectExpanded(subject.id, !expanded)
+                  : () => {
+                      if (subjectActionsRef.current.onShouldSuppressSubjectClick()) return;
+                      subjectActionsRef.current.onToggleSubjectExpanded(subject.id, !expanded);
+                    }
               }
               className={`flex items-start gap-2 min-w-0 flex-1 text-left ${
-                isTabsSingle ? 'cursor-default' : 'cursor-pointer'
+                isTabsSingle ? 'cursor-default' : canDragCard ? 'cursor-pointer' : 'cursor-pointer'
               }`}
             >
               {!isTabsSingle && (
                 <button
                   type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     subjectActionsRef.current.onToggleSubjectExpanded(subject.id, !expanded);
@@ -219,7 +315,11 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div
+            className="flex items-center gap-0.5 shrink-0"
+            data-no-drag="true"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
             <input
               type="checkbox"
               checked={isSelected}
@@ -273,7 +373,10 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
         open={expanded && chaptersHydrated}
         unmountWhenClosed={!isTabsSingle}
       >
-        <div className="flex flex-col gap-2 p-3">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="flex flex-col gap-2 p-3"
+        >
           {subjChapters.length > 1 && (
             <div className="flex items-center justify-between gap-2 pb-1">
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)]">
@@ -304,12 +407,17 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
               No chapters yet. Add one or separate multiple with commas below.
             </p>
           ) : (
-            <div
-              className={`space-y-2 overflow-y-auto pr-0.5 ${
+            <Reorder.Group
+              as="div"
+              axis="y"
+              values={displayChapters}
+              onReorder={handleChapterReorderPreview}
+              layoutScroll
+              className={`space-y-2 overflow-y-auto px-1 -mx-1 py-0.5 ${
                 isTabsSingle ? 'max-h-[520px]' : 'max-h-[380px]'
               }`}
             >
-              {visibleChapters.map((ch, chIdx) => {
+              {displayChapters.map((ch, chIdx) => {
                 const isEditingCh = editingSubchapter?.chapterId === ch.id;
                 return (
                   <StudyChapterItem
@@ -332,11 +440,13 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
                     editingSubchapterTitle={isEditingCh ? editingSubchapter.title : ''}
                     draggingSubchapterId={draggingSubchapterId}
                     dragOverSubchapterId={dragOverSubchapterId}
+                    onChapterDragStart={handleChapterDragStart}
+                    onChapterDragEnd={handleChapterDragEnd}
                     actionsRef={chapterActionsRef}
                   />
                 );
               })}
-            </div>
+            </Reorder.Group>
           )}
 
           {/* Fast Enter-to-add Chapter Input */}
@@ -383,7 +493,7 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
           </div>
         </div>
       </SmoothCollapse>
-    </article>
+    </motion.article>
   );
 };
 
@@ -406,7 +516,12 @@ export const StudySubjectCard = React.memo(
     prev.chapterRenderLimit === next.chapterRenderLimit &&
     prev.isSelected === next.isSelected &&
     prev.isDraggingThis === next.isDraggingThis &&
+    prev.isSettlingThis === next.isSettlingThis &&
+    prev.isAnySubjectDragging === next.isAnySubjectDragging &&
+    prev.isAnySubjectSettling === next.isAnySubjectSettling &&
     prev.isDropTarget === next.isDropTarget &&
+    prev.dragMotionX === next.dragMotionX &&
+    prev.dragMotionY === next.dragMotionY &&
     prev.chapterDraft === next.chapterDraft &&
     prev.chapterDueDraft === next.chapterDueDraft &&
     prev.focusedChapterId === next.focusedChapterId &&

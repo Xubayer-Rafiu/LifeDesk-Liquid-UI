@@ -53,6 +53,7 @@ import { AnimatedSwitch } from '../common/AnimatedSwitch';
 import { PreStartControls } from './PreStartControls';
 import { TimeDrumPicker } from './TimeDrumPicker';
 import { ClockModalShell } from './ClockModalShell';
+import { GlassSoundSelect } from './GlassSoundSelect';
 import {
   CircularTimerCard,
   SavedTimerRow,
@@ -69,6 +70,12 @@ import {
   VIEW_EXIT_TRANSITION,
   VIEW_TRANSITION,
 } from '../../lib/motion';
+import {
+  SPRING_MODAL,
+  SPRING_MORPH,
+  SPRING_TACTILE,
+  TACTILE_TAP,
+} from '../../motion/springs';
 import {
   formatFloatingCentis,
   formatFloatingHMS,
@@ -1274,17 +1281,25 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
   const isSelectedTimerPreparing =
     !!selectedTimer && timerPreStartState.active && timerPreStartState.targetId === selectedTimer.id;
 
-  // Fullscreen Focus Mode for Clock, Stopwatch, or Selected Timer
-  if (zenTarget) {
-    const zenTimer = selectedTimer || timers[0] || null;
-    const zenLiveRem = zenTimer ? getLiveRemaining(zenTimer) : 0;
-    const zenRadius = 132;
-    const zenCircumference = 2 * Math.PI * zenRadius;
-    const zenProgress =
-      zenTimer && zenTimer.durationMs > 0 ? zenLiveRem / zenTimer.durationMs : 0;
+  const zenTimer = selectedTimer || timers[0] || null;
+  const zenLiveRem = zenTimer ? getLiveRemaining(zenTimer) : 0;
+  const zenRadius = 132;
+  const zenCircumference = 2 * Math.PI * zenRadius;
+  const zenProgress =
+    zenTimer && zenTimer.durationMs > 0 ? zenLiveRem / zenTimer.durationMs : 0;
 
-    return (
-      <div className="dark-night-clock fixed inset-0 z-50 flex flex-col items-center justify-center rounded-none border-0 p-6 sm:p-10 text-[var(--dn-text)]">
+  return (
+    <>
+    <AnimatePresence>
+      {zenTarget && (
+      <motion.div
+        key="clock-zen-overlay"
+        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.99 }}
+        transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+        className="dark-night-clock fixed inset-0 z-50 flex flex-col items-center justify-center rounded-none border-0 p-6 sm:p-10 text-[var(--dn-text)]"
+      >
         <button
           type="button"
           onClick={() => void exitZenFullscreen()}
@@ -1438,11 +1453,10 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
             </div>
           </div>
         )}
-      </div>
-    );
-  }
+      </motion.div>
+      )}
+    </AnimatePresence>
 
-  return (
     <div className="dark-night-clock mx-auto w-full max-w-6xl p-4 sm:p-7 space-y-6">
       {/* Sub-navigation bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--dn-border)] pb-4">
@@ -2195,27 +2209,50 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                       New Preset
                     </button>
                   </div>
+                  <LayoutGroup id="clock-timers-quick-presets">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {TIMER_QUICK_PRESETS.map((p) => {
+                      const matchesCustom = customPresets.some((cp) => {
+                        const split = splitDurationMs(cp.durationMs);
+                        return (
+                          split.h === p.h &&
+                          split.m === p.m &&
+                          split.s === p.s &&
+                          quickTimerLabel.trim() === cp.name
+                        );
+                      });
                       const selected =
-                        quickTimerH === p.h && quickTimerM === p.m && quickTimerS === p.s;
+                        !matchesCustom &&
+                        quickTimerH === p.h &&
+                        quickTimerM === p.m &&
+                        quickTimerS === p.s;
                       return (
-                        <button
+                        <motion.button
                           key={p.label}
                           type="button"
+                          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                           onClick={() => {
                             setQuickTimerH(p.h);
                             setQuickTimerM(p.m);
                             setQuickTimerS(p.s);
                           }}
-                          className={`rounded-lg px-3.5 py-1.5 text-xs tabular-nums font-semibold transition-colors cursor-pointer ${
+                          className={`relative rounded-lg px-3.5 py-1.5 text-xs tabular-nums font-semibold transition-colors cursor-pointer ${
                             selected
-                              ? 'bg-[var(--dn-data)] text-[var(--dn-data-fg)] dn-glow-cyan'
-                              : 'bg-[var(--dn-surface-subtle)] text-[var(--dn-text-strong)] hover:bg-[var(--dn-surface-hover)] border border-[var(--dn-border)]'
+                              ? 'text-[var(--dn-data-fg)]'
+                              : 'ld-clock-selector text-[var(--dn-text-strong)]'
                           }`}
                         >
-                          {p.label}
-                        </button>
+                          {selected && (
+                            <motion.span
+                              layoutId="clock-timers-quick-preset-pill"
+                              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                              className="ld-clock-selector-pill absolute inset-0 rounded-lg dn-glow-cyan"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10">{p.label}</span>
+                        </motion.button>
                       );
                     })}
 
@@ -2227,14 +2264,24 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                         quickTimerS === s &&
                         quickTimerLabel.trim() === cp.name;
                       return (
-                        <div
+                        <motion.div
                           key={cp.id}
-                          className={`inline-flex items-center rounded-lg border transition-colors ${
+                          whileTap={prefersReduced ? undefined : { scale: 0.98 }}
+                          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                          className={`relative inline-flex items-center rounded-lg transition-colors ${
                             selected
-                              ? 'border-[var(--dn-data)] bg-[var(--dn-data)] text-[var(--dn-data-fg)] dn-glow-cyan'
-                              : 'border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] text-[var(--dn-text-strong)] hover:border-[var(--dn-control-border)]'
+                              ? 'text-[var(--dn-data-fg)]'
+                              : 'ld-clock-selector text-[var(--dn-text-strong)]'
                           }`}
                         >
+                          {selected && (
+                            <motion.span
+                              layoutId="clock-timers-quick-preset-pill"
+                              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                              className="ld-clock-selector-pill absolute inset-0 rounded-lg dn-glow-cyan"
+                              aria-hidden="true"
+                            />
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -2243,7 +2290,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                               setQuickTimerS(s);
                               setQuickTimerLabel(cp.name);
                             }}
-                            className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs font-semibold cursor-pointer"
+                            className="relative z-10 inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs font-semibold cursor-pointer"
                             title={`Apply "${cp.name}" (${formatPresetShortDuration(cp.durationMs)})`}
                           >
                             <span className="max-w-[140px] truncate">{cp.name}</span>
@@ -2258,7 +2305,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                           <button
                             type="button"
                             onClick={() => openEditPresetModal(cp)}
-                            className={`p-1.5 transition-colors cursor-pointer ${
+                            className={`relative z-10 p-1.5 transition-colors cursor-pointer ${
                               selected
                                 ? 'opacity-80 hover:opacity-100'
                                 : 'text-[var(--dn-subtle)] hover:text-[var(--dn-text)]'
@@ -2273,7 +2320,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                             onClick={() =>
                               setConfirmDelete({ kind: 'preset', id: cp.id, label: cp.name })
                             }
-                            className={`pr-2 pl-1 py-1.5 transition-colors cursor-pointer ${
+                            className={`relative z-10 pr-2 pl-1 py-1.5 transition-colors cursor-pointer ${
                               selected
                                 ? 'opacity-80 hover:opacity-100'
                                 : 'text-[var(--dn-subtle)] hover:text-[var(--dn-accent-text)]'
@@ -2283,10 +2330,11 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
-                        </div>
+                        </motion.div>
                       );
                     })}
                   </div>
+                  </LayoutGroup>
                 </div>
 
                 <div>
@@ -2594,7 +2642,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
       </AnimatePresence>
 
       {/* ALARM MODAL — Horizontal Desktop Layout with Scrolling Drum Picker */}
-      {showAlarmModal && (() => {
+      {(() => {
         const [rawH, rawM] = alarmForm.time.split(':').map((v) => Number(v) || 0);
         const isPm = rawH >= 12;
         const pickerHour = settings.timeFormat === '12h' ? rawH % 12 || 12 : rawH;
@@ -2662,36 +2710,49 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                   />
 
                   {settings.timeFormat === '12h' && (
-                    <div className="ml-1 flex flex-col gap-2 pb-4">
-                      {(['AM', 'PM'] as const).map((period) => {
-                        const activePeriod = period === 'PM' ? isPm : !isPm;
-                        return (
-                          <button
-                            key={period}
-                            type="button"
-                            onClick={() => {
-                              if ((period === 'PM') !== isPm) {
-                                setAlarmForm((p) => ({
-                                  ...p,
-                                  time: adjustAlarmTimeParts(
-                                    p.time,
-                                    period === 'PM' ? 12 : -12,
-                                    0
-                                  ),
-                                }));
-                              }
-                            }}
-                            className={`h-10 w-13 rounded-xl text-xs font-bold tracking-wider transition-colors cursor-pointer ${
-                              activePeriod
-                                ? 'bg-[var(--dn-accent)] text-[var(--dn-accent-fg)] dn-glow-pink'
-                                : 'bg-[var(--dn-surface-subtle)] border border-[var(--dn-border)] text-[var(--dn-muted)] hover:bg-[var(--dn-surface-hover)] hover:text-[var(--dn-text)]'
-                            }`}
-                          >
-                            {period}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <LayoutGroup id="clock-alarm-ampm">
+                      <div className="ml-1 flex flex-col gap-2 pb-4">
+                        {(['AM', 'PM'] as const).map((period) => {
+                          const activePeriod = period === 'PM' ? isPm : !isPm;
+                          return (
+                            <motion.button
+                              key={period}
+                              type="button"
+                              whileTap={prefersReduced ? undefined : { scale: 0.94 }}
+                              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                              onClick={() => {
+                                if ((period === 'PM') !== isPm) {
+                                  setAlarmForm((p) => ({
+                                    ...p,
+                                    time: adjustAlarmTimeParts(
+                                      p.time,
+                                      period === 'PM' ? 12 : -12,
+                                      0
+                                    ),
+                                  }));
+                                }
+                              }}
+                              aria-pressed={activePeriod}
+                              className={`relative overflow-hidden h-10 w-13 rounded-xl text-xs font-bold tracking-wider transition-colors cursor-pointer ${
+                                activePeriod
+                                  ? 'text-[var(--dn-accent-fg)]'
+                                  : 'ld-clock-selector text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
+                              }`}
+                            >
+                              {activePeriod && (
+                                <motion.span
+                                  layoutId="alarm-ampm-pill"
+                                  transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                                  aria-hidden="true"
+                                  className="ld-clock-accent-pill absolute inset-0 rounded-xl"
+                                />
+                              )}
+                              <span className="relative z-10">{period}</span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    </LayoutGroup>
                   )}
                 </div>
 
@@ -2712,18 +2773,20 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     value={alarmForm.label}
                     onChange={(e) => setAlarmForm((p) => ({ ...p, label: e.target.value }))}
                     placeholder="Wake up, stand-up, medication..."
-                    className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-sm text-[var(--dn-text)] placeholder:text-[var(--dn-dim)] focus:border-[var(--dn-data)] focus:outline-none"
+                    className="ld-clock-glass-input w-full rounded-xl border px-3 py-2 text-sm text-[var(--dn-text)] placeholder:text-[var(--dn-dim)] transition-[border-color,box-shadow,background-color] duration-150 focus:outline-none"
                   />
                 </div>
 
                 {/* Repeat Days */}
-                <div className="ld-inner-tile rounded-2xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-3.5 space-y-2.5">
+                <div className="ld-inner-tile rounded-2xl border border-[var(--glass-border,var(--dn-border))] bg-[var(--dn-surface-alt)] p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[var(--dn-text-strong)]">
                       Repeat
                     </span>
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={prefersReduced ? undefined : { scale: 0.95 }}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                       onClick={() =>
                         setAlarmForm((p) => ({
                           ...p,
@@ -2733,25 +2796,45 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                       className="text-[11px] font-semibold text-[var(--dn-data-text)] hover:underline cursor-pointer"
                     >
                       {alarmForm.days.length === 7 ? 'Clear all' : 'Every day'}
-                    </button>
+                    </motion.button>
                   </div>
                   <div className="grid grid-cols-7 gap-1.5">
                     {repeatDaysOrdered.map((d) => {
                       const selected = alarmForm.days.includes(d.idx);
                       return (
-                        <button
+                        <motion.button
                           key={d.label}
+                          layout
                           type="button"
+                          whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                           onClick={() => toggleAlarmDay(d.idx)}
                           aria-pressed={selected}
-                          className={`rounded-xl py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                          className={`relative overflow-hidden rounded-xl py-2 text-[11px] font-bold transition-colors cursor-pointer ${
                             selected
-                              ? 'bg-[var(--dn-data)] text-[var(--dn-data-fg)] dn-glow-cyan'
-                              : 'bg-[var(--dn-surface)] border border-[var(--dn-border)] text-[var(--dn-muted)] hover:bg-[var(--dn-surface-hover)] hover:text-[var(--dn-text)]'
+                              ? 'text-[var(--dn-data-fg)]'
+                              : 'ld-clock-selector text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
                           }`}
                         >
-                          {d.label}
-                        </button>
+                          <AnimatePresence initial={false}>
+                            {selected && (
+                              <motion.span
+                                key={`alarm-day-pill-${d.idx}`}
+                                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.72 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={
+                                  prefersReduced
+                                    ? { opacity: 0, transition: { duration: 0 } }
+                                    : { opacity: 0, scale: 0.78, transition: { duration: 0.12 } }
+                                }
+                                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                                className="ld-clock-selector-pill absolute inset-0 rounded-xl dn-glow-cyan"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </AnimatePresence>
+                          <span className="relative z-10">{d.label}</span>
+                        </motion.button>
                       );
                     })}
                   </div>
@@ -2763,47 +2846,69 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     Alarm Sound
                   </label>
                   <div ref={alarmSoundPreview.containerRef} className="flex gap-2">
-                    <select
+                    <GlassSoundSelect
+                      ariaLabel="Alarm Sound"
+                      layoutNamespace="alarm"
                       value={normalizeAlarmSoundId(
                         alarmForm.sound,
                         Boolean(settings.customSoundDataUrl)
                       )}
-                      onChange={(e) => {
-                        const nextSoundId = e.target.value as AlarmSoundId;
+                      options={[
+                        ...BUILTIN_SOUNDS.map((s) => ({ id: s.id, label: s.label })),
+                        ...(settings.customSoundDataUrl
+                          ? [
+                              {
+                                id: 'custom' as AlarmSoundId,
+                                label: `Custom (${settings.customSoundName || 'audio'})`,
+                              },
+                            ]
+                          : []),
+                      ]}
+                      onChange={(nextSoundId) => {
                         setAlarmForm((p) => ({ ...p, sound: nextSoundId }));
                         alarmSoundPreview.previewSelectedSound(nextSoundId);
                       }}
-                      className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-xs text-[var(--dn-text)] focus:border-[var(--dn-data)] focus:outline-none"
-                    >
-                      {BUILTIN_SOUNDS.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label}
-                        </option>
-                      ))}
-                      {settings.customSoundDataUrl && (
-                        <option value="custom">
-                          Custom ({settings.customSoundName || 'audio'})
-                        </option>
-                      )}
-                    </select>
-                    <button
+                    />
+                    <motion.button
                       type="button"
+                      whileTap={prefersReduced ? undefined : { scale: 0.94 }}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                       onClick={alarmSoundPreview.togglePreview}
                       aria-pressed={alarmSoundPreview.isPlaying}
                       aria-label={alarmSoundPreview.isPlaying ? 'Stop alarm sound preview' : 'Preview alarm sound'}
                       title={alarmSoundPreview.isPlaying ? 'Stop preview' : 'Preview sound'}
                       className={`flex w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
                         alarmSoundPreview.isPlaying
-                          ? 'border-[var(--dn-data)] bg-[var(--dn-data)] text-[var(--dn-data-fg)]'
-                          : 'border-[var(--dn-data-border)] bg-[var(--dn-data-soft)] text-[var(--dn-data-text)] hover:opacity-90'
+                          ? 'ld-clock-selector-pill text-[var(--dn-data-fg)]'
+                          : 'ld-clock-selector text-[var(--dn-data-text)] hover:opacity-95'
                       }`}
                     >
-                      {alarmSoundPreview.isPlaying ? (
-                        <Square className="h-3.5 w-3.5 fill-current" />
-                      ) : (
-                        <Play className="h-4 w-4" />
-                      )}
-                    </button>
+                      <AnimatePresence mode="wait" initial={false}>
+                        {alarmSoundPreview.isPlaying ? (
+                          <motion.span
+                            key="stop"
+                            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.1 } }}
+                            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                            className="inline-flex"
+                          >
+                            <Square className="h-3.5 w-3.5 fill-current" />
+                          </motion.span>
+                        ) : (
+                          <motion.span
+                            key="play"
+                            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.1 } }}
+                            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                            className="inline-flex"
+                          >
+                            <Play className="h-4 w-4" />
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </motion.button>
                   </div>
                   <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--dn-data-text)] hover:underline cursor-pointer pt-0.5">
                     <Upload className="h-3.5 w-3.5" />
@@ -2827,45 +2932,62 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                   <label className="block text-xs font-semibold text-[var(--dn-text-strong)] mb-1.5">
                     Snooze Duration
                   </label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[5, 10, 15, 20].map((mins) => {
-                      const active = alarmForm.snoozeMinutes === mins;
-                      return (
-                        <button
-                          key={mins}
-                          type="button"
-                          onClick={() => setAlarmForm((p) => ({ ...p, snoozeMinutes: mins }))}
-                          aria-pressed={active}
-                          className={`rounded-xl py-2 text-xs font-bold transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[var(--dn-data)] text-[var(--dn-data-fg)] dn-glow-cyan'
-                              : 'bg-[var(--dn-surface-subtle)] border border-[var(--dn-border)] text-[var(--dn-muted)] hover:bg-[var(--dn-surface-hover)] hover:text-[var(--dn-text)]'
-                          }`}
-                        >
-                          {mins} min
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <LayoutGroup id="clock-alarm-snooze">
+                    <div className="grid grid-cols-4 gap-2">
+                      {[5, 10, 15, 20].map((mins) => {
+                        const active = alarmForm.snoozeMinutes === mins;
+                        return (
+                          <motion.button
+                            key={mins}
+                            layout
+                            type="button"
+                            whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                            onClick={() => setAlarmForm((p) => ({ ...p, snoozeMinutes: mins }))}
+                            aria-pressed={active}
+                            className={`relative rounded-xl py-2 text-xs font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'text-[var(--dn-data-fg)]'
+                                : 'ld-clock-selector text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="clock-alarm-snooze-pill"
+                                transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                                className="ld-clock-selector-pill absolute inset-0 rounded-xl dn-glow-cyan"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="relative z-10">{mins} min</span>
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                  </LayoutGroup>
                 </div>
               </>
             }
             footer={
               <>
-                <button
+                <motion.button
                   type="button"
+                  whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                   onClick={() => setShowAlarmModal(false)}
-                  className="rounded-xl border border-[var(--dn-control-border)] bg-[var(--dn-surface)] px-4 py-2 text-xs font-semibold text-[var(--dn-text-strong)] hover:bg-[var(--dn-surface-hover)] transition-colors cursor-pointer"
+                  className="ld-clock-selector rounded-xl px-4 py-2 text-xs font-semibold text-[var(--dn-text-strong)] transition-colors cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--dn-accent)] px-5 py-2 text-xs font-semibold text-[var(--dn-accent-fg)] hover:bg-[var(--dn-accent-hover)] dn-glow-pink transition-colors cursor-pointer"
+                  whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                  className="ld-clock-accent-pill inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-semibold text-[var(--dn-accent-fg)] transition-opacity hover:opacity-95 cursor-pointer"
                 >
                   <Check className="h-4 w-4" />
                   {editingAlarm ? 'Save Changes' : 'Save Alarm'}
-                </button>
+                </motion.button>
               </>
             }
           />
@@ -2934,7 +3056,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 value={timerForm.label}
                 onChange={(e) => setTimerForm((p) => ({ ...p, label: e.target.value }))}
                 placeholder="Deep work, tea steep, short break..."
-                className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-sm text-[var(--dn-text)] placeholder:text-[var(--dn-dim)] focus:border-[var(--dn-data)] focus:outline-none"
+                className="ld-clock-glass-input w-full rounded-xl border px-3 py-2 text-sm text-[var(--dn-text)] placeholder:text-[var(--dn-dim)] transition-[border-color,box-shadow,background-color] duration-150 focus:outline-none"
               />
             </div>
 
@@ -2942,6 +3064,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
               <span className="block text-xs font-semibold text-[var(--dn-text-strong)] mb-1.5">
                 Presets
               </span>
+              <LayoutGroup id="clock-modal-quick-presets">
               <div className="flex flex-wrap gap-1.5">
                 {TIMER_QUICK_PRESETS.map((p) => {
                   const selected =
@@ -2952,7 +3075,8 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     <motion.button
                       key={p.label}
                       type="button"
-                      whileTap={prefersReduced ? undefined : BUTTON_TAP}
+                      whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                       onClick={() =>
                         setTimerForm((prev) => ({
                           ...prev,
@@ -2961,19 +3085,31 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                           seconds: p.s,
                         }))
                       }
-                      className={`rounded-xl px-3.5 py-2 text-xs tabular-nums font-bold transition-colors cursor-pointer ${
+                      className={`relative rounded-xl px-3.5 py-2 text-xs tabular-nums font-bold transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[var(--dn-data)] text-[var(--dn-data-fg)] dn-glow-cyan'
-                          : 'bg-[var(--dn-surface-subtle)] border border-[var(--dn-border)] text-[var(--dn-text-strong)] hover:bg-[var(--dn-surface-hover)]'
+                          ? 'text-[var(--dn-data-fg)]'
+                          : 'ld-clock-selector text-[var(--dn-text-strong)]'
                       }`}
                     >
-                      {p.label}
+                      {selected && (
+                        <motion.span
+                          layoutId="clock-modal-quick-preset-pill"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                          className="ld-clock-selector-pill absolute inset-0 rounded-xl dn-glow-cyan"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{p.label}</span>
                     </motion.button>
                   );
                 })}
                 {customPresets.map((cp) => {
                   const { h, m, s } = splitDurationMs(cp.durationMs);
+                  const builtInMatch = TIMER_QUICK_PRESETS.some(
+                    (p) => p.h === h && p.m === m && p.s === s
+                  );
                   const selected =
+                    !builtInMatch &&
                     timerForm.hours === h &&
                     timerForm.minutes === m &&
                     timerForm.seconds === s;
@@ -2981,7 +3117,8 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     <motion.button
                       key={cp.id}
                       type="button"
-                      whileTap={prefersReduced ? undefined : BUTTON_TAP}
+                      whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                       onClick={() =>
                         setTimerForm((prev) => ({
                           ...prev,
@@ -2991,20 +3128,31 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                           seconds: s,
                         }))
                       }
-                      className={`rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                      className={`relative rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[var(--dn-data)] text-[var(--dn-data-fg)] dn-glow-cyan'
-                          : 'bg-[var(--dn-surface-subtle)] border border-[var(--dn-border)] text-[var(--dn-text-strong)] hover:bg-[var(--dn-surface-hover)]'
+                          ? 'text-[var(--dn-data-fg)]'
+                          : 'ld-clock-selector text-[var(--dn-text-strong)]'
                       }`}
                     >
-                      {cp.name} ·{' '}
-                      <span className="tabular-nums opacity-85">
-                        {formatPresetShortDuration(cp.durationMs)}
+                      {selected && (
+                        <motion.span
+                          layoutId="clock-modal-quick-preset-pill"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                          className="ld-clock-selector-pill absolute inset-0 rounded-xl dn-glow-cyan"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {cp.name} ·{' '}
+                        <span className="tabular-nums opacity-85">
+                          {formatPresetShortDuration(cp.durationMs)}
+                        </span>
                       </span>
                     </motion.button>
                   );
                 })}
               </div>
+              </LayoutGroup>
             </div>
 
             <div className="space-y-2">
@@ -3012,37 +3160,44 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 Completion Sound
               </label>
               <div ref={timerSoundPreview.containerRef} className="flex gap-2">
-                <select
+                <GlassSoundSelect
+                  ariaLabel="Completion Sound"
+                  layoutNamespace="timer"
                   value={normalizeAlarmSoundId(
                     timerForm.sound,
                     Boolean(settings.customSoundDataUrl)
                   )}
-                  onChange={(e) => {
-                    const nextSoundId = e.target.value as AlarmSoundId;
+                  options={[
+                    ...BUILTIN_SOUNDS.map((s) => ({
+                      id: s.id,
+                      label: `${s.label} — ${s.description}`,
+                    })),
+                    ...(settings.customSoundDataUrl
+                      ? [
+                          {
+                            id: 'custom' as AlarmSoundId,
+                            label: `Custom (${settings.customSoundName || 'audio'})`,
+                          },
+                        ]
+                      : []),
+                  ]}
+                  onChange={(nextSoundId) => {
                     setTimerForm((p) => ({ ...p, sound: nextSoundId }));
                     timerSoundPreview.previewSelectedSound(nextSoundId);
                   }}
-                  className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-xs text-[var(--dn-text)] focus:border-[var(--dn-data)] focus:outline-none"
-                >
-                  {BUILTIN_SOUNDS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} — {s.description}
-                    </option>
-                  ))}
-                  {settings.customSoundDataUrl && (
-                    <option value="custom">Custom ({settings.customSoundName || 'audio'})</option>
-                  )}
-                </select>
-                <button
+                />
+                <motion.button
                   type="button"
+                  whileTap={prefersReduced ? undefined : { scale: 0.94 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                   onClick={timerSoundPreview.togglePreview}
                   aria-pressed={timerSoundPreview.isPlaying}
                   aria-label={timerSoundPreview.isPlaying ? 'Stop timer sound preview' : 'Preview timer sound'}
                   title={timerSoundPreview.isPlaying ? 'Stop preview' : 'Preview sound'}
                   className={`flex w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
                     timerSoundPreview.isPlaying
-                      ? 'border-[var(--dn-data)] bg-[var(--dn-data)] text-[var(--dn-data-fg)]'
-                      : 'border-[var(--dn-data-border)] bg-[var(--dn-data-soft)] text-[var(--dn-data-text)] hover:opacity-90'
+                      ? 'ld-clock-selector-pill text-[var(--dn-data-fg)]'
+                      : 'ld-clock-selector text-[var(--dn-data-text)] hover:opacity-95'
                   }`}
                 >
                   {timerSoundPreview.isPlaying ? (
@@ -3050,7 +3205,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                   ) : (
                     <Play className="h-4 w-4" />
                   )}
-                </button>
+                </motion.button>
               </div>
               <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--dn-data-text)] hover:underline cursor-pointer pt-0.5">
                 <Upload className="h-3.5 w-3.5" />
@@ -3072,21 +3227,30 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
         }
         footer={
           <>
-            <button
+            <motion.button
               type="button"
+              whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               onClick={() => setShowTimerModal(false)}
-              className="rounded-xl border border-[var(--dn-control-border)] bg-[var(--dn-surface)] px-4 py-2 text-xs font-semibold text-[var(--dn-text-strong)] hover:bg-[var(--dn-surface-hover)] transition-colors cursor-pointer"
+              className="ld-clock-selector rounded-xl px-4 py-2 text-xs font-semibold text-[var(--dn-text-strong)] transition-colors cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="submit"
+              whileTap={
+                prefersReduced ||
+                (timerForm.hours === 0 && timerForm.minutes === 0 && timerForm.seconds === 0)
+                  ? undefined
+                  : { scale: 0.96 }
+              }
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               disabled={timerForm.hours === 0 && timerForm.minutes === 0 && timerForm.seconds === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--dn-accent)] px-5 py-2 text-xs font-semibold text-[var(--dn-accent-fg)] hover:bg-[var(--dn-accent-hover)] dn-glow-pink cursor-pointer disabled:opacity-40"
+              className="ld-clock-accent-pill inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-semibold text-[var(--dn-accent-fg)] transition-opacity hover:opacity-95 cursor-pointer disabled:opacity-40"
             >
               <Check className="h-4 w-4" />
               Save Timer
-            </button>
+            </motion.button>
           </>
         }
       />
@@ -3156,7 +3320,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 onChange={(e) => setPresetForm((p) => ({ ...p, name: e.target.value }))}
                 maxLength={40}
                 placeholder="Pomodoro 50m, Tea steep, Sprint..."
-                className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-sm text-[var(--dn-text)] placeholder:text-[var(--dn-dim)] focus:border-[var(--dn-data)] focus:outline-none"
+                className="ld-clock-glass-input w-full rounded-xl border px-3 py-2 text-sm text-[var(--dn-text)] placeholder:text-[var(--dn-dim)] transition-[border-color,box-shadow,background-color] duration-150 focus:outline-none"
                 autoFocus
               />
               {(!presetForm.name.trim() ||
@@ -3170,24 +3334,34 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
         }
         footer={
           <>
-            <button
+            <motion.button
               type="button"
+              whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               onClick={() => setShowPresetModal(false)}
-              className="rounded-xl border border-[var(--dn-control-border)] bg-[var(--dn-surface)] px-4 py-2 text-xs font-semibold text-[var(--dn-text-strong)] hover:bg-[var(--dn-surface-hover)] transition-colors cursor-pointer"
+              className="ld-clock-selector rounded-xl px-4 py-2 text-xs font-semibold text-[var(--dn-text-strong)] transition-colors cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="submit"
+              whileTap={
+                prefersReduced ||
+                !presetForm.name.trim() ||
+                (presetForm.hours === 0 && presetForm.minutes === 0 && presetForm.seconds === 0)
+                  ? undefined
+                  : { scale: 0.96 }
+              }
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               disabled={
                 !presetForm.name.trim() ||
                 (presetForm.hours === 0 && presetForm.minutes === 0 && presetForm.seconds === 0)
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--dn-accent)] px-5 py-2 text-xs font-semibold text-[var(--dn-accent-fg)] hover:bg-[var(--dn-accent-hover)] dn-glow-pink cursor-pointer disabled:opacity-40"
+              className="ld-clock-accent-pill inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-semibold text-[var(--dn-accent-fg)] transition-opacity hover:opacity-95 cursor-pointer disabled:opacity-40"
             >
               <Check className="h-4 w-4" />
               {editingPreset ? 'Save Changes' : 'Save Preset'}
-            </button>
+            </motion.button>
           </>
         }
       />
@@ -3217,5 +3391,6 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
         }}
       />
     </div>
+    </>
   );
 });

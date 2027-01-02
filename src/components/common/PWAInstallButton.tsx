@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Download, MonitorSmartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { motion, useReducedMotion } from 'motion/react';
 import { MotionModal } from './MotionModal';
+import { SPRING_TACTILE, TACTILE_TAP } from '../../motion/springs';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -14,6 +16,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 }) => {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+  const prefersReduced = useReducedMotion();
 
   if (isInstalled) {
     return null;
@@ -29,20 +32,22 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   return (
     <>
-      <button
+      <motion.button
         type="button"
+        whileTap={prefersReduced ? undefined : TACTILE_TAP}
+        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
         onClick={handleClick}
         title="Install LifeDesk"
         className={
           className ||
-          `inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          `ld-glass-control inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             compact ? 'h-10 w-10' : 'px-3 py-2 text-xs font-medium min-h-[38px]'
           }`
         }
       >
         <Download className="h-3.5 w-3.5 shrink-0" />
         {!compact && <span>{isIOS ? 'Install on iOS' : 'Install App'}</span>}
-      </button>
+      </motion.button>
 
       <MotionModal
         open={showGuide}
@@ -126,13 +131,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             )}
 
             <div className="mt-5 flex justify-end">
-              <button
+              <motion.button
                 type="button"
+                whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 onClick={() => setShowGuide(false)}
-                className="w-full sm:w-auto min-h-[42px] sm:min-h-0 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+                className="ld-glass-primary w-full sm:w-auto min-h-[42px] sm:min-h-0 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
               >
                 Done
-              </button>
+              </motion.button>
             </div>
       </MotionModal>
     </>

@@ -46,7 +46,8 @@ import {
 } from '../../lib/finance';
 import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { BUTTON_TAP } from '../../lib/motion';
+import { SPRING_MORPH } from '../../motion/springs';
 
 const ACCOUNT_TYPE_LABELS: Record<FinanceAccountType, string> = {
   cash: 'Cash',
@@ -1618,7 +1619,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
                     {active && (
                       <motion.span
                         layoutId="recurring-type-thumb"
-                        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                         className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-sm"
                         aria-hidden="true"
                       />

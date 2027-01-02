@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { BACKDROP_TRANSITION, SPRING_SHEET } from '../../lib/motion';
+import { OPTIC_FADE_TRANSITION, SPRING_MODAL } from '../../motion/springs';
 
 interface MotionModalProps {
   open: boolean;
@@ -39,10 +39,11 @@ export const MotionModal: React.FC<MotionModalProps> = ({
     <AnimatePresence>
       {open && (
         <motion.div
+          key="motion-modal-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={prefersReduced ? { duration: 0 } : BACKDROP_TRANSITION}
+          transition={prefersReduced ? { duration: 0 } : OPTIC_FADE_TRANSITION}
           className={`ld-modal-backdrop fixed inset-0 z-[80] flex ${
             mobileSheet ? 'items-end sm:items-center sm:p-4' : 'items-center p-4'
           } justify-center bg-black/45 backdrop-blur-[4px]`}
@@ -63,7 +64,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
                 ? { opacity: 0 }
                 : { opacity: 0, y: mobileSheet ? 16 : 6, scale: mobileSheet ? 1 : 0.98 }
             }
-            transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
+            transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
             className={`ld-modal-surface w-full ${maxWidthClass} max-h-[90dvh] overflow-y-auto ${
               mobileSheet
                 ? 'rounded-t-2xl sm:rounded-xl pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6'

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Reorder, useDragControls, useReducedMotion } from 'motion/react';
 import { StudyChapter, StudySubchapter } from '../../types';
 import {
   getChapterDateSummary,
@@ -7,6 +8,8 @@ import {
   getSubchapterStats,
   isSubchaptersEnabled,
 } from '../../lib/study';
+import { isInteractiveWidgetTarget } from '../../lib/widgetDragGuard';
+import { SPRING_WIDGET } from '../../motion/springs';
 import { SmoothCollapse } from '../common/SmoothCollapse';
 import { StarRating } from './StarRating';
 
@@ -47,6 +50,8 @@ interface StudyChapterItemProps {
   editingSubchapterTitle: string;
   draggingSubchapterId: string | null;
   dragOverSubchapterId: string | null;
+  onChapterDragStart?: () => void;
+  onChapterDragEnd?: () => void;
   actionsRef: React.MutableRefObject<StudyChapterRowActions>;
 }
 
@@ -163,36 +168,85 @@ export const StudyChapterItem: React.FC<StudyChapterItemProps> = React.memo(({
   editingSubchapterTitle,
   draggingSubchapterId,
   dragOverSubchapterId,
+  onChapterDragStart,
+  onChapterDragEnd,
   actionsRef,
 }) => {
+  const prefersReduced = useReducedMotion();
+  const dragControls = useDragControls();
+  const [isDraggingLocal, setIsDraggingLocal] = useState(false);
+
   const state = getChapterScheduleState(ch, todayKey);
   const subEnabled = isSubchaptersEnabled(ch);
   const subList = subEnabled ? getSortedSubchapters(ch) : [];
   const subStats = subEnabled ? getSubchapterStats(ch) : null;
   const effectiveSubExpanded = subEnabled && subExpanded;
+  const activeDragging = isDraggingLocal || isChapterDragging;
+
+  const handleRowPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (isInteractiveWidgetTarget(e.target)) return;
+    e.stopPropagation();
+    dragControls.start(e);
+  };
+
+  const handleGripPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    dragControls.start(e);
+  };
 
   return (
-    <div
+    <Reorder.Item
+      as="div"
+      value={ch}
+      id={ch.id}
+      layout="position"
+      dragListener={false}
+      dragControls={dragControls}
+      dragElastic={0.04}
+      dragMomentum={false}
+      transition={prefersReduced ? { duration: 0 } : SPRING_WIDGET}
+      whileDrag={
+        prefersReduced
+          ? { zIndex: 30 }
+          : {
+              scale: 1.02,
+              zIndex: 30,
+              boxShadow:
+                '0 14px 30px -10px color-mix(in srgb, var(--accent-primary) 28%, rgba(15, 23, 42, 0.24)), inset 0 1px 0 var(--glass-highlight, transparent)',
+            }
+      }
+      onDragStart={() => {
+        setIsDraggingLocal(true);
+        onChapterDragStart?.();
+      }}
+      onDragEnd={() => {
+        setIsDraggingLocal(false);
+        onChapterDragEnd?.();
+      }}
+      onPointerDown={handleRowPointerDown}
       data-study-chapter-row={ch.id}
       data-study-chapter-subject={subjectId}
-      className={`ld-perf-row flex flex-col gap-2 rounded-xl border px-2.5 py-2.5 transition-colors ${
-        isChapterDragging
-          ? 'opacity-50 scale-[0.985] border-[var(--accent-primary)]/60 shadow-md'
+      style={{ position: 'relative' }}
+      className={`flex flex-col gap-2 rounded-xl border px-2.5 py-2.5 transition-colors select-none ${
+        activeDragging
+          ? 'cursor-grabbing border-[var(--accent-primary)]/60 ring-1 ring-[var(--accent-primary)]/25 bg-[var(--surface-card)]'
           : isChapterDropTarget
-          ? 'scale-[1.006] border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35'
+          ? 'border-dashed border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/35'
           : state === 'overdue'
-          ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-soft)]'
+          ? 'cursor-grab border-[var(--color-warning-border)] bg-[var(--color-warning-soft)]'
           : isFocused
-          ? 'border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/8'
+          ? 'cursor-grab border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/8'
           : ch.completed
-          ? 'opacity-75 border-[var(--border-muted)]/60 bg-[var(--surface-elevated)]/40'
-          : 'border-[var(--border-muted)] bg-[var(--app-background)]/40 hover:bg-[var(--surface-hover)]/40'
+          ? 'cursor-grab opacity-75 border-[var(--border-muted)]/60 bg-[var(--surface-elevated)]/40'
+          : 'cursor-grab border-[var(--border-muted)] bg-[var(--app-background)]/40 hover:bg-[var(--surface-hover)]/40'
       }`}
     >
       <div className="flex items-start gap-1.5 min-w-0">
         <button
           type="button"
-          onPointerDown={(e) => actionsRef.current.onStartChapterDrag(e, subjectId, ch.id)}
+          onPointerDown={handleGripPointerDown}
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp' && chIdx > 0) {
               e.preventDefault();
@@ -212,6 +266,7 @@ export const StudyChapterItem: React.FC<StudyChapterItemProps> = React.memo(({
         <input
           type="checkbox"
           checked={ch.completed}
+          onPointerDown={(e) => e.stopPropagation()}
           onChange={() => void actionsRef.current.onToggleChapterCompleted(ch)}
           aria-label={`Mark ${ch.title} as ${ch.completed ? 'incomplete' : 'completed'}`}
           className="mt-0.5 h-4 w-4 rounded border-[var(--input-border)] accent-[var(--color-success)] cursor-pointer shrink-0"
@@ -314,7 +369,11 @@ export const StudyChapterItem: React.FC<StudyChapterItemProps> = React.memo(({
       </div>
 
       {subEnabled && (
-        <div className="mt-0.5 ml-6 rounded-lg border border-[var(--border-muted)]/75 bg-[var(--surface-card)]/70 overflow-hidden">
+        <div
+          data-no-drag="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="mt-0.5 ml-6 rounded-lg border border-[var(--border-muted)]/75 bg-[var(--surface-card)]/70 overflow-hidden"
+        >
           <button
             type="button"
             aria-expanded={effectiveSubExpanded}
@@ -500,6 +559,6 @@ export const StudyChapterItem: React.FC<StudyChapterItemProps> = React.memo(({
           </SmoothCollapse>
         </div>
       )}
-    </div>
+    </Reorder.Item>
   );
 });

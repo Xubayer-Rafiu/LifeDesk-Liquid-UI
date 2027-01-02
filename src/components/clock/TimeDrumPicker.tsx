@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
-import { SPRING_CONTROL } from '../../lib/motion';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { SPRING_TACTILE } from '../../motion/springs';
 
 interface TimeDrumPickerProps {
   value: number;
@@ -50,6 +50,7 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const selectAllOnMountRef = useRef(true);
+  const stepDirRef = useRef<1 | -1>(1);
 
   valueRef.current = value;
   onChangeRef.current = onChange;
@@ -59,6 +60,7 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
   const maxDigits = Math.max(2, String(max).length);
 
   const step = (delta: number) => {
+    stepDirRef.current = delta >= 0 ? 1 : -1;
     const nextVal = wrapValue(valueRef.current + delta, minRef.current, maxRef.current);
     valueRef.current = nextVal;
     onChangeRef.current(nextVal);
@@ -244,15 +246,17 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
         }
       }}
     >
-      <button
+      <motion.button
         type="button"
         onClick={() => step(-1)}
+        whileTap={prefersReduced ? undefined : { scale: 0.9 }}
+        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
         aria-label={`Previous ${label}`}
         tabIndex={-1}
         className={`mb-0.5 flex ${chevronWrapCls} items-center justify-center rounded-lg text-[var(--dn-dim)] hover:text-[var(--dn-text)] hover:bg-[var(--dn-surface-hover)] transition-colors cursor-pointer`}
       >
         <ChevronUp className="h-4 w-4" />
-      </button>
+      </motion.button>
 
       {/* Previous muted value */}
       <button
@@ -326,15 +330,23 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
             {format(value)}
           </span>
         ) : (
-          <motion.span
-            key={value}
-            initial={{ opacity: 0.45, y: 6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={SPRING_CONTROL}
-            className={`ld-clock-digits ld-glass-num-md tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]`}
-          >
-            {format(value)}
-          </motion.span>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={value}
+              initial={{ opacity: 0, y: stepDirRef.current * 9, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{
+                opacity: 0,
+                y: -stepDirRef.current * 9,
+                scale: 0.94,
+                transition: { duration: 0.1, ease: 'easeOut' },
+              }}
+              transition={SPRING_TACTILE}
+              className={`ld-clock-digits ld-glass-num-md tabular-nums ${activeTextCls} font-bold tracking-tight text-[var(--dn-text)] dark:text-[var(--accent-secondary)]`}
+            >
+              {format(value)}
+            </motion.span>
+          </AnimatePresence>
         )}
       </div>
 
@@ -348,15 +360,17 @@ export const TimeDrumPicker = React.memo<TimeDrumPickerProps>(({
         {format(next)}
       </button>
 
-      <button
+      <motion.button
         type="button"
         onClick={() => step(1)}
+        whileTap={prefersReduced ? undefined : { scale: 0.9 }}
+        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
         aria-label={`Next ${label}`}
         tabIndex={-1}
         className={`mt-0.5 flex ${chevronWrapCls} items-center justify-center rounded-lg text-[var(--dn-dim)] hover:text-[var(--dn-text)] hover:bg-[var(--dn-surface-hover)] transition-colors cursor-pointer`}
       >
         <ChevronDown className="h-4 w-4" />
-      </button>
+      </motion.button>
 
       {caption && (
         <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--dn-subtle)]">

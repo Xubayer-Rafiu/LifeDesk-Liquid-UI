@@ -1,94 +1,84 @@
 import type { Transition } from 'motion/react';
+import {
+  EASE_OPTIC,
+  MODAL_VARIANTS,
+  POPOVER_OPTIC_VARIANTS,
+  SPRING_MODAL,
+  SPRING_MORPH,
+  SPRING_TACTILE,
+  SPRING_WIDGET,
+  TACTILE_TAP,
+} from '../motion/springs';
+
+export {
+  DRAG_SPRING_CONFIG,
+  DRAWER_VARIANTS,
+  EASE_OPTIC,
+  LIST_ITEM_VARIANTS,
+  MODAL_VARIANTS,
+  OPTIC_FADE_TRANSITION,
+  POPOVER_OPTIC_VARIANTS,
+  SPRING_MODAL,
+  SPRING_MORPH,
+  SPRING_TACTILE,
+  SPRING_WIDGET,
+  TACTILE_TAP,
+  VIEW_VARIANTS,
+} from '../motion/springs';
 
 /**
- * Unified Apple/iOS-inspired critically damped motion system.
- * Damping ratios are tuned to ~1.0 (c = 2 * sqrt(k * m)) for crisp,
- * zero-bounce settling in 300–400ms with smooth interruption.
+ * Unified Apple/iOS-inspired motion curve preserved for deterministic FLIP
+ * reordering panels (`SidebarOrderPanel`, `BottomNavOrderPanel`).
  */
 export const EASE_APPLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-export const SPRING_CONTROL: Transition = {
-  type: 'spring',
-  stiffness: 460,
-  damping: 43,
-  mass: 1,
-};
+export const SPRING_CONTROL: Transition = SPRING_MORPH;
 
-export const SPRING_NAV: Transition = {
-  type: 'spring',
-  stiffness: 430,
-  damping: 41,
-  mass: 1,
-};
+export const SPRING_NAV: Transition = SPRING_MORPH;
 
-export const SPRING_POPOVER: Transition = {
-  type: 'spring',
-  stiffness: 420,
-  damping: 38,
-  mass: 0.9,
-};
+export const SPRING_POPOVER: Transition = SPRING_MODAL;
 
-export const SPRING_SNAPPY: Transition = {
-  type: 'spring',
-  stiffness: 380,
-  damping: 39,
-  mass: 1,
-};
+export const SPRING_SNAPPY: Transition = SPRING_TACTILE;
 
-export const SPRING_GENTLE: Transition = {
-  type: 'spring',
-  stiffness: 300,
-  damping: 35,
-  mass: 1,
-};
+export const SPRING_GENTLE: Transition = SPRING_WIDGET;
 
-export const SPRING_LAYOUT: Transition = {
-  type: 'spring',
-  stiffness: 340,
-  damping: 37,
-  mass: 1,
-};
+export const SPRING_LAYOUT: Transition = SPRING_WIDGET;
 
-export const SPRING_SHEET: Transition = {
-  type: 'spring',
-  stiffness: 340,
-  damping: 36,
-  mass: 0.95,
-};
+export const SPRING_SHEET: Transition = SPRING_MODAL;
 
 export const MICRO_TRANSITION: Transition = {
   duration: 0.14,
-  ease: EASE_APPLE,
+  ease: EASE_OPTIC,
 };
 
 export const PAGE_TRANSITION: Transition = {
-  duration: 0.3,
-  ease: EASE_APPLE,
+  duration: 0.28,
+  ease: EASE_OPTIC,
 };
 
 export const SECTION_ENTER_TRANSITION: Transition = {
   duration: 0.24,
-  ease: EASE_APPLE,
+  ease: EASE_OPTIC,
 };
 
 export const SECTION_EXIT_TRANSITION: Transition = {
-  duration: 0.09,
-  ease: EASE_APPLE,
+  duration: 0.1,
+  ease: EASE_OPTIC,
 };
 
 export const VIEW_TRANSITION: Transition = {
   duration: 0.24,
-  ease: EASE_APPLE,
+  ease: EASE_OPTIC,
 };
 
 export const VIEW_EXIT_TRANSITION: Transition = {
   duration: 0.1,
-  ease: EASE_APPLE,
+  ease: EASE_OPTIC,
 };
 
 export const BACKDROP_TRANSITION: Transition = {
-  duration: 0.22,
-  ease: EASE_APPLE,
+  duration: 0.2,
+  ease: EASE_OPTIC,
 };
 
 export const PAGE_VARIANTS = {
@@ -103,11 +93,7 @@ export const PANEL_VARIANTS = {
   exit: { opacity: 0, y: -3 },
 };
 
-export const POPOVER_VARIANTS = {
-  initial: { opacity: 0, y: -4, scale: 0.97 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, y: -3, scale: 0.985 },
-};
+export const POPOVER_VARIANTS = POPOVER_OPTIC_VARIANTS;
 
 export const CARD_STAGGER = {
   hidden: { opacity: 0 },
@@ -124,8 +110,9 @@ export const CARD_ITEM = {
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.3, ease: EASE_APPLE },
+    transition: { duration: 0.26, ease: EASE_OPTIC },
   },
 };
 
-export const BUTTON_TAP = { scale: 0.975 };
+export const BUTTON_TAP = TACTILE_TAP;
+

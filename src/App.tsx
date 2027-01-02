@@ -76,6 +76,7 @@ import {
   putPairedDevice,
   putPendingSyncChange,
   putRecord,
+  putRecordsBatch,
   putSyncTombstone,
   removeSyncConflict,
   restoreBackupSelective,
@@ -136,6 +137,12 @@ import {
   SPRING_SHEET,
   SPRING_SNAPPY,
 } from './lib/motion';
+import {
+  POPOVER_OPTIC_VARIANTS,
+  SPRING_MODAL,
+  SPRING_TACTILE,
+  TACTILE_TAP,
+} from './motion/springs';
 import { usePreStartCountdown } from './hooks/usePreStartCountdown';
 import { usePWAUpdate } from './hooks/usePWAUpdate';
 import { DashboardModule } from './components/dashboard/DashboardModule';
@@ -215,12 +222,38 @@ const StudyTrackerModule = lazy(() =>
 const SettingsModule = lazy(() =>
   ROUTE_LOADERS.settings().then((m) => ({ default: m.SettingsModule }))
 );
-import { GlobalSearchModal } from './components/common/GlobalSearchModal';
+const GlobalSearchModal = lazy(() =>
+  import('./components/common/GlobalSearchModal').then((m) => ({
+    default: m.GlobalSearchModal,
+  }))
+);
+const ConflictResolverModal = lazy(() =>
+  import('./components/sync/ConflictResolverModal').then((m) => ({
+    default: m.ConflictResolverModal,
+  }))
+);
 import { AlertModal } from './components/common/AlertModal';
 import { UpdateBanner } from './components/common/UpdateBanner';
 import { ThemeSegmentedSwitch } from './components/common/ThemeSegmentedSwitch';
 import { SidebarActivePill } from './components/common/SidebarActivePill';
-import { ConflictResolverModal } from './components/sync/ConflictResolverModal';
+
+const ModuleGlassSkeleton: React.FC = () => (
+  <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6" aria-busy="true" aria-label="Loading view">
+    <div className="flex items-center justify-between gap-4">
+      <div className="space-y-2">
+        <div className="h-6 w-44 rounded-xl bg-[var(--surface-elevated)]/80" />
+        <div className="h-3.5 w-64 rounded-lg bg-[var(--surface-elevated)]/60" />
+      </div>
+      <div className="h-9 w-28 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)]/70" />
+    </div>
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="ld-frosted-surface h-36 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)]/75" />
+      <div className="ld-frosted-surface h-36 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)]/75" />
+      <div className="ld-frosted-surface h-36 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)]/75" />
+    </div>
+    <div className="ld-frosted-surface h-64 rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)]/70" />
+  </div>
+);
 
 const SIDEBAR_NAV_ITEM_MAP: Record<
   SidebarNavRoute,
@@ -296,6 +329,10 @@ export default function App() {
   const [clockTab, setClockTab] = useState<ClockTab>(initialUrl.clockTab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMounted, setSearchMounted] = useState(false);
+  useEffect(() => {
+    if (searchOpen) setSearchMounted(true);
+  }, [searchOpen]);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const pwaUpdate = usePWAUpdate();
 
@@ -716,6 +753,54 @@ export default function App() {
     mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const pendingSettingsSaveRef = useRef<AppSettings | null>(null);
+  const settingsSaveTimerRef = useRef<number | null>(null);
+
+  const flushSettingsPersist = useCallback(() => {
+    if (settingsSaveTimerRef.current !== null) {
+      window.clearTimeout(settingsSaveTimerRef.current);
+      settingsSaveTimerRef.current = null;
+    }
+    const pending = pendingSettingsSaveRef.current;
+    if (!pending) return;
+    pendingSettingsSaveRef.current = null;
+    void saveSettings(pending).then(() => broadcastWorkspaceUpdate());
+  }, []);
+
+  const scheduleSettingsPersist = useCallback(
+    (next: AppSettings) => {
+      pendingSettingsSaveRef.current = next;
+      if (settingsSaveTimerRef.current !== null) {
+        window.clearTimeout(settingsSaveTimerRef.current);
+      }
+      settingsSaveTimerRef.current = window.setTimeout(() => {
+        settingsSaveTimerRef.current = null;
+        const toSave = pendingSettingsSaveRef.current;
+        if (!toSave) return;
+        pendingSettingsSaveRef.current = null;
+        void saveSettings(toSave).then(() => broadcastWorkspaceUpdate());
+      }, 180);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSettingsPersist();
+      }
+    };
+    window.addEventListener('pagehide', flushSettingsPersist);
+    window.addEventListener('beforeunload', flushSettingsPersist);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      flushSettingsPersist();
+      window.removeEventListener('pagehide', flushSettingsPersist);
+      window.removeEventListener('beforeunload', flushSettingsPersist);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [flushSettingsPersist]);
+
   // Global keyboard shortcuts (Ctrl+K search, Ctrl+Plus/Minus/0 zoom)
   useEffect(() => {
     const adjustZoom = (delta: number | 'reset') => {
@@ -725,8 +810,9 @@ export default function App() {
           delta === 'reset'
             ? 1
             : Math.max(0.7, Math.min(1.6, Math.round((current + delta) * 10) / 10));
+        if (nextZoom === prev.uiZoom) return prev;
         const next = { ...prev, uiZoom: nextZoom };
-        void saveSettings(next).then(() => broadcastWorkspaceUpdate());
+        scheduleSettingsPersist(next);
         return next;
       });
     };
@@ -870,13 +956,16 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [syncNotice]);
 
-  const updateSettings = useCallback((partial: Partial<AppSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...partial };
-      void saveSettings(next).then(() => broadcastWorkspaceUpdate());
-      return next;
-    });
-  }, []);
+  const updateSettings = useCallback(
+    (partial: Partial<AppSettings>) => {
+      setSettings((prev) => {
+        const next = { ...prev, ...partial };
+        scheduleSettingsPersist(next);
+        return next;
+      });
+    },
+    [scheduleSettingsPersist]
+  );
 
   const refreshSyncMeta = useCallback(async () => {
     const [queue, openConflicts] = await Promise.all([
@@ -1903,6 +1992,38 @@ export default function App() {
     broadcastWorkspaceUpdate();
   }, [enqueueRecordWrite]);
 
+  const handleSaveStudySubjectsBatch = useCallback(
+    async (subjects: StudySubject[]) => {
+      if (subjects.length === 0) return;
+      const existingIds = new Set(studySubjectsRef.current.map((s) => s.id));
+      const deviceId = deviceIdentityRef.current.deviceId;
+      const stampedList = subjects.map((subject) => ({
+        isNew: !existingIds.has(subject.id),
+        stamped: stampLocalRecord(subject, deviceId),
+      }));
+      const byId = new Map(stampedList.map((item) => [item.stamped.id, item.stamped]));
+      setStudySubjects((prev) => {
+        const updated = prev.map((s) => byId.get(s.id) ?? s);
+        const prevIds = new Set(prev.map((s) => s.id));
+        for (const item of stampedList) {
+          if (!prevIds.has(item.stamped.id)) {
+            updated.push(item.stamped);
+          }
+        }
+        return updated;
+      });
+      await putRecordsBatch(
+        'study_subjects',
+        stampedList.map((item) => item.stamped)
+      );
+      for (const item of stampedList) {
+        enqueueRecordWrite('study_subject', item.stamped, item.stamped.updatedAt, item.isNew);
+      }
+      broadcastWorkspaceUpdate();
+    },
+    [enqueueRecordWrite]
+  );
+
   const handleDeleteStudySubject = useCallback(async (id: string) => {
     const target = studySubjectsRef.current.find((s) => s.id === id);
     const relatedChapters = studyChaptersRef.current.filter((c) => c.subjectId === id);
@@ -1935,6 +2056,38 @@ export default function App() {
     enqueueRecordWrite('study_chapter', stamped, stamped.updatedAt, isNew);
     broadcastWorkspaceUpdate();
   }, [enqueueRecordWrite]);
+
+  const handleSaveStudyChaptersBatch = useCallback(
+    async (chapters: StudyChapter[]) => {
+      if (chapters.length === 0) return;
+      const existingIds = new Set(studyChaptersRef.current.map((c) => c.id));
+      const deviceId = deviceIdentityRef.current.deviceId;
+      const stampedList = chapters.map((chapter) => ({
+        isNew: !existingIds.has(chapter.id),
+        stamped: stampLocalRecord(chapter, deviceId),
+      }));
+      const byId = new Map(stampedList.map((item) => [item.stamped.id, item.stamped]));
+      setStudyChapters((prev) => {
+        const updated = prev.map((c) => byId.get(c.id) ?? c);
+        const prevIds = new Set(prev.map((c) => c.id));
+        for (const item of stampedList) {
+          if (!prevIds.has(item.stamped.id)) {
+            updated.push(item.stamped);
+          }
+        }
+        return updated;
+      });
+      await putRecordsBatch(
+        'study_chapters',
+        stampedList.map((item) => item.stamped)
+      );
+      for (const item of stampedList) {
+        enqueueRecordWrite('study_chapter', item.stamped, item.stamped.updatedAt, item.isNew);
+      }
+      broadcastWorkspaceUpdate();
+    },
+    [enqueueRecordWrite]
+  );
 
   const handleDeleteStudyChapter = useCallback(async (id: string) => {
     const target = studyChaptersRef.current.find((c) => c.id === id);
@@ -3193,7 +3346,8 @@ export default function App() {
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <motion.button
-              whileTap={prefersReduced ? undefined : BUTTON_TAP}
+              whileTap={prefersReduced ? undefined : TACTILE_TAP}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search"
@@ -3208,7 +3362,8 @@ export default function App() {
 
             <div ref={quickAddRef} className="relative">
               <motion.button
-                whileTap={prefersReduced ? undefined : BUTTON_TAP}
+                whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                 type="button"
                 aria-expanded={quickAddOpen}
                 aria-haspopup="menu"
@@ -3225,12 +3380,12 @@ export default function App() {
                   <motion.div
                     role="menu"
                     aria-label="Quick Add"
-                    initial={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.initial}
-                    animate={POPOVER_VARIANTS.animate}
-                    exit={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.exit}
-                    transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
+                    initial={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.initial}
+                    animate={POPOVER_OPTIC_VARIANTS.animate}
+                    exit={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.exit}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
                     onClick={(e) => e.stopPropagation()}
-                    className="ld-popover absolute right-0 top-full z-40 mt-1.5 w-48 origin-top-right rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1.5 shadow-xl"
+                    className="ld-popover ld-frosted-popover absolute right-0 top-full z-40 mt-1.5 w-48 origin-top-right rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1.5 shadow-xl"
                   >
                     {[
                       {
@@ -3254,16 +3409,18 @@ export default function App() {
                         action: handleQuickCreateAlarm,
                       },
                     ].map((item) => (
-                      <button
+                      <motion.button
                         key={item.label}
                         type="button"
                         role="menuitem"
+                        whileTap={prefersReduced ? undefined : TACTILE_TAP}
+                        transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                         onClick={item.action}
                         className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                       >
                         <span className="text-[var(--text-secondary)]">{item.icon}</span>
                         {item.label}
-                      </button>
+                      </motion.button>
                     ))}
                   </motion.div>
                 )}
@@ -3286,32 +3443,46 @@ export default function App() {
               : 'ld-scroll-region px-3 pt-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:p-6 md:pb-6'
           }`}
         >
-          {loadError && (
-            <div
-              className={`${
-                isFullPageRoute ? 'mx-3 mt-3 sm:mx-6 sm:mt-4 mb-2' : 'mb-4'
-              } rounded-lg border border-[var(--color-error-border)] bg-[var(--color-error-soft)] px-4 py-2.5 text-xs text-[var(--color-error-text)]`}
-            >
-              {loadError}
-            </div>
-          )}
-          {recoveryNotice && (
-            <div
-              className={`${
-                isFullPageRoute ? 'mx-3 mt-3 sm:mx-6 sm:mt-4 mb-2' : 'mb-4'
-              } flex items-center justify-between gap-3 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-4 py-2.5 text-xs text-[var(--accent-highlight-text)]`}
-            >
-              <span>{recoveryNotice}</span>
-              <button
-                type="button"
-                onClick={() => setRecoveryNotice(null)}
-                className="rounded p-1 hover:bg-[var(--accent-highlight)]/25 cursor-pointer shrink-0"
-                aria-label="Dismiss notice"
+          <AnimatePresence>
+            {loadError && (
+              <motion.div
+                key="load-error-banner"
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                className={`${
+                  isFullPageRoute ? 'mx-3 mt-3 sm:mx-6 sm:mt-4 mb-2' : 'mb-4'
+                } rounded-lg border border-[var(--color-error-border)] bg-[var(--color-error-soft)] px-4 py-2.5 text-xs text-[var(--color-error-text)]`}
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
+                {loadError}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {recoveryNotice && (
+              <motion.div
+                key="recovery-notice-banner"
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                className={`${
+                  isFullPageRoute ? 'mx-3 mt-3 sm:mx-6 sm:mt-4 mb-2' : 'mb-4'
+                } flex items-center justify-between gap-3 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-4 py-2.5 text-xs text-[var(--accent-highlight-text)]`}
+              >
+                <span>{recoveryNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setRecoveryNotice(null)}
+                  className="rounded p-1 hover:bg-[var(--accent-highlight)]/25 cursor-pointer shrink-0"
+                  aria-label="Dismiss notice"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <AnimatePresence>
             {syncNotice && (
               <motion.div
@@ -3344,7 +3515,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setSyncNotice(null)}
-                    className="rounded p-1 hover:bg-black/5 dark:hover:bg-[var(--surface-hover)] cursor-pointer"
+                    className="rounded p-1 hover:bg-[var(--surface-hover)] cursor-pointer"
                     aria-label="Dismiss sync notification"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -3354,14 +3525,7 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center py-24 text-xs text-[var(--text-secondary)]">
-                <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--input-border)] border-t-[var(--accent-primary)] mr-2.5" />
-                Loading module…
-              </div>
-            }
-          >
+          <Suspense fallback={<ModuleGlassSkeleton />}>
           <AnimatePresence mode="wait" initial={false}>
           <motion.div
             ref={(node) => {
@@ -3557,8 +3721,10 @@ export default function App() {
                   sessions={studySessions}
                   settings={settings}
                   onSaveSubject={handleSaveStudySubject}
+                  onSaveSubjectsBatch={handleSaveStudySubjectsBatch}
                   onDeleteSubject={handleDeleteStudySubject}
                   onSaveChapter={handleSaveStudyChapter}
+                  onSaveChaptersBatch={handleSaveStudyChaptersBatch}
                   onDeleteChapter={handleDeleteStudyChapter}
                   onSaveSession={handleSaveStudySession}
                   onDeleteSession={handleDeleteStudySession}
@@ -3615,22 +3781,26 @@ export default function App() {
       </div>
 
       {/* Global Search (Ctrl+K) */}
-      <GlobalSearchModal
-        open={searchOpen}
-        onClose={handleCloseSearch}
-        notes={activeNotes}
-        events={events}
-        alarms={alarms}
-        timers={timers}
-        settings={settings}
-        onSelectNote={handleOpenNote}
-        onSelectEvent={handleOpenEvent}
-        onNavigateClock={handleNavigateClock}
-        onNavigate={setRoute}
-        onQuickCreateNote={handleQuickCreateNote}
-        onQuickCreateEvent={handleQuickCreateEvent}
-        onQuickCreateTimer={handleQuickCreateTimer}
-      />
+      {(searchOpen || searchMounted) && (
+        <Suspense fallback={null}>
+          <GlobalSearchModal
+            open={searchOpen}
+            onClose={handleCloseSearch}
+            notes={activeNotes}
+            events={events}
+            alarms={alarms}
+            timers={timers}
+            settings={settings}
+            onSelectNote={handleOpenNote}
+            onSelectEvent={handleOpenEvent}
+            onNavigateClock={handleNavigateClock}
+            onNavigate={setRoute}
+            onQuickCreateNote={handleQuickCreateNote}
+            onQuickCreateEvent={handleQuickCreateEvent}
+            onQuickCreateTimer={handleQuickCreateTimer}
+          />
+        </Suspense>
+      )}
 
       {/* Mobile Bottom Navigation Bar (Android Smartphone Thumb Zone) */}
       <nav
@@ -3729,13 +3899,17 @@ export default function App() {
       />
 
       {/* Side-by-Side Sync Conflict Resolution Modal */}
-      <ConflictResolverModal
-        open={conflictModalOpen}
-        conflicts={conflicts}
-        settings={settings}
-        onClose={() => setConflictModalOpen(false)}
-        onResolve={(conflict, resolution) => void handleResolveConflict(conflict, resolution)}
-      />
+      {conflictModalOpen && (
+        <Suspense fallback={null}>
+          <ConflictResolverModal
+            open={conflictModalOpen}
+            conflicts={conflicts}
+            settings={settings}
+            onClose={() => setConflictModalOpen(false)}
+            onResolve={(conflict, resolution) => void handleResolveConflict(conflict, resolution)}
+          />
+        </Suspense>
+      )}
 
       {/* Safe PWA Update / Offline Ready Banner */}
       <UpdateBanner

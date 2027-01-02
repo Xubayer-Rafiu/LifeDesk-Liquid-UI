@@ -18,7 +18,8 @@ import {
   todayISO,
 } from '../../lib/finance';
 import { MotionModal } from '../common/MotionModal';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { BUTTON_TAP } from '../../lib/motion';
+import { SPRING_MORPH } from '../../motion/springs';
 
 interface TransactionModalProps {
   open: boolean;
@@ -296,7 +297,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   {active && (
                     <motion.span
                       layoutId="tx-modal-type-thumb"
-                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                       className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-sm"
                       aria-hidden="true"
                     />

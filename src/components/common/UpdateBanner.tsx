@@ -1,7 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { RefreshCw, X } from 'lucide-react';
-import { SPRING_SHEET } from '../../lib/motion';
+import { SPRING_MODAL, SPRING_TACTILE, TACTILE_TAP } from '../../motion/springs';
 
 interface UpdateBannerProps {
   needRefresh: boolean;
@@ -23,7 +23,7 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
   const prefersReduced = useReducedMotion();
 
   return (
-    <AnimatePresence>
+    <AnimatePresence mode="wait" initial={false}>
       {needRefresh ? (
         <motion.div
           key="update-ready-banner"
@@ -32,8 +32,8 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
           initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
-          transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
-          className="ld-floating-bar fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 left-3 md:left-auto md:max-w-sm z-40 rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--surface-card)] p-4 shadow-xl"
+          transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+          className="ld-floating-bar ld-frosted-popover fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 left-3 md:left-auto md:max-w-sm z-40 rounded-2xl border border-[var(--accent-primary)]/40 bg-[var(--surface-card)] p-4 shadow-xl"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -46,32 +46,38 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
                   : 'A newer version is cached and ready. Reload whenever convenient — your local data will not be cleared.'}
               </p>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={prefersReduced ? undefined : TACTILE_TAP}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               onClick={onDismissUpdate}
               className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
               aria-label="Dismiss update notification"
             >
               <X className="h-4 w-4" />
-            </button>
+            </motion.button>
           </div>
 
           <div className="mt-3 flex items-center justify-end gap-2">
-            <button
+            <motion.button
               type="button"
+              whileTap={prefersReduced ? undefined : TACTILE_TAP}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               onClick={onDismissUpdate}
-              className="rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+              className="ld-glass-control rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
             >
               Later
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={prefersReduced ? undefined : TACTILE_TAP}
+              transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
               onClick={onApplyUpdate}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
+              className="ld-glass-primary inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               {hasActiveTimerOrStopwatch ? 'Reload Anyway' : 'Update Now'}
-            </button>
+            </motion.button>
           </div>
         </motion.div>
       ) : offlineReady ? (
@@ -82,20 +88,22 @@ export const UpdateBanner: React.FC<UpdateBannerProps> = ({
           initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
-          transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
-          className="ld-floating-bar fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 left-3 md:left-auto md:max-w-sm z-40 flex items-center justify-between gap-3 rounded-xl border border-[var(--color-success-border)] bg-[var(--surface-card)] px-4 py-3 shadow-lg"
+          transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
+          className="ld-floating-bar ld-frosted-popover fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-3 left-3 md:left-auto md:max-w-sm z-40 flex items-center justify-between gap-3 rounded-2xl border border-[var(--color-success-border)] bg-[var(--surface-card)] px-4 py-3 shadow-lg"
         >
           <span className="text-xs font-medium text-[var(--text-primary)]">
             LifeDesk is cached and ready to work offline.
           </span>
-          <button
+          <motion.button
             type="button"
+            whileTap={prefersReduced ? undefined : TACTILE_TAP}
+            transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
             onClick={onDismissOfflineReady}
             className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
             aria-label="Dismiss offline ready notice"
           >
             <X className="h-3.5 w-3.5" />
-          </button>
+          </motion.button>
         </motion.div>
       ) : null}
     </AnimatePresence>

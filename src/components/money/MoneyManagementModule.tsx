@@ -81,7 +81,8 @@ import {
 } from './MoneySubViews';
 import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { BUTTON_TAP, SPRING_CONTROL, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { BUTTON_TAP, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
+import { SPRING_MORPH, SPRING_TACTILE } from '../../motion/springs';
 import { useWidgetLayout } from '../../hooks/useWidgetLayout';
 import {
   EditableWidgetCard,
@@ -490,6 +491,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
     hideWidget: hideMoneyWidget,
     showWidget: showMoneyWidget,
     moveWidgetByOffset: moveMoneyWidgetByOffset,
+    moveWidgetToTarget: moveMoneyWidgetToTarget,
     restoreDefaultLayout: restoreDefaultMoneyLayout,
     handleEnterEdit: handleEnterMoneyEdit,
     handleSaveAndExitEdit: handleSaveAndExitMoneyEdit,
@@ -999,7 +1001,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                 {active && (
                   <motion.span
                     layoutId="money-tab-indicator"
-                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                     className="absolute inset-x-1 -bottom-[1px] h-0.5 rounded-full bg-[var(--accent-primary)]"
                     aria-hidden="true"
                   />
@@ -1052,17 +1054,33 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                 />
               </>
             )}
-            {activeTab === 'overview' && isEditingWidgets && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/12 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
-                Editing layout
-              </span>
-            )}
-            {activeTab === 'overview' && !isEditingWidgets && moneyLayoutSavedToast && (
-              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--color-success-border)] bg-[var(--color-success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-success-text)]">
-                <Check className="h-3 w-3" />
-                Saved
-              </span>
-            )}
+            <AnimatePresence initial={false} mode="wait">
+              {activeTab === 'overview' && isEditingWidgets && (
+                <motion.span
+                  key="money-editing-badge"
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-primary)]/35 bg-[var(--accent-primary)]/12 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]"
+                >
+                  Editing layout
+                </motion.span>
+              )}
+              {activeTab === 'overview' && !isEditingWidgets && moneyLayoutSavedToast && (
+                <motion.span
+                  key="money-saved-badge"
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--color-success-border)] bg-[var(--color-success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-success-text)]"
+                >
+                  <Check className="h-3 w-3" />
+                  Saved
+                </motion.span>
+              )}
+            </AnimatePresence>
           </div>
 
           {activeTab === 'overview' && (
@@ -1178,6 +1196,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                     handleDropOnTarget={handleMoneyDropOnTarget}
                     hideWidget={hideMoneyWidget}
                     moveWidgetByOffset={moveMoneyWidgetByOffset}
+                    moveWidgetToTarget={moveMoneyWidgetToTarget}
                   >
                     {renderOverviewWidget(w.id)}
                   </EditableWidgetCard>

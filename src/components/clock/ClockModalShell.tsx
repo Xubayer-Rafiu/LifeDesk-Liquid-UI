@@ -2,7 +2,8 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X } from 'lucide-react';
-import { BACKDROP_TRANSITION, SPRING_SHEET } from '../../lib/motion';
+import { BACKDROP_TRANSITION } from '../../lib/motion';
+import { SPRING_MODAL, SPRING_TACTILE } from '../../motion/springs';
 
 interface ClockModalShellProps {
   open: boolean;
@@ -82,7 +83,7 @@ export const ClockModalShell: React.FC<ClockModalShellProps> = ({
                 ? { opacity: 0 }
                 : { opacity: 0, y: 12, scale: 0.985 }
             }
-            transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
+            transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
             className="dark-night-clock dn-modal-surface relative flex w-full flex-col overflow-hidden rounded-t-3xl md:rounded-3xl md:max-w-[780px] max-h-[92dvh] md:max-h-[88dvh] shadow-2xl border border-[var(--dn-border)]"
             onClick={(e) => e.stopPropagation()}
           >
@@ -100,14 +101,16 @@ export const ClockModalShell: React.FC<ClockModalShellProps> = ({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {headerRight}
-                <button
+                <motion.button
                   type="button"
+                  whileTap={prefersReduced ? undefined : { scale: 0.92 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                   onClick={onClose}
                   aria-label={`Close ${title}`}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--dn-surface-subtle)] border border-[var(--dn-border)] text-[var(--dn-muted)] hover:bg-[var(--dn-surface-hover)] hover:text-[var(--dn-text)] transition-colors cursor-pointer"
+                  className="ld-clock-selector flex h-9 w-9 items-center justify-center rounded-full text-[var(--dn-muted)] hover:text-[var(--dn-text)] transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </motion.button>
               </div>
             </div>
 

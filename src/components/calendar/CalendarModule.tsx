@@ -9,6 +9,7 @@ import {
   VIEW_EXIT_TRANSITION,
   VIEW_TRANSITION,
 } from '../../lib/motion';
+import { SPRING_MORPH } from '../../motion/springs';
 import {
   Cake,
   CalendarCheck,
@@ -957,6 +958,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
               ref={monthGridRef}
               className="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-hidden select-none"
             >
+                <LayoutGroup id="calendar-month-grid-selection">
                 <motion.div
                   key={periodKey}
                   initial={
@@ -988,14 +990,20 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                             const overflowCount = rowLayout?.overflowByCol[colIdx] ?? 0;
                             const cellDateLabel = formatDate(day, settings.dateFormat);
 
+                            const showMorphRing =
+                              (isFocused && selectedDateKeys.length <= 1) ||
+                              (isSelected && selectedDateKeys.length === 1);
+
                             return (
-                              <div
+                              <motion.div
                                 key={key}
                                 data-cal-date={dateKey}
                                 role="gridcell"
                                 tabIndex={0}
                                 aria-selected={isSelected}
                                 aria-label={`${cellDateLabel}${dayCount > 0 ? `, ${dayCount} event${dayCount === 1 ? '' : 's'}` : ''}. Press Enter to add event.`}
+                                whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+                                transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
                                 onPointerDown={(e) => {
                                   if (e.button !== 0) return;
                                   if ((e.target as HTMLElement).closest('[data-cal-event]')) return;
@@ -1068,19 +1076,29 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                   e.preventDefault();
                                   handleDropOnDay(day);
                                 }}
-                                className={`flex h-full flex-col justify-between p-1 sm:p-1.5 transition-[background-color,box-shadow] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] ${
+                                className={`relative flex h-full flex-col justify-between p-1 sm:p-1.5 transition-[background-color,box-shadow] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] ${
                                   dropTargetKey === key
                                     ? 'bg-[var(--accent-primary)]/18'
-                                    : isFocused
-                                    ? 'bg-[var(--accent-primary)]/20 ring-2 ring-inset ring-[var(--accent-primary)]'
-                                    : isSelected
+                                    : (isFocused || isSelected) && !showMorphRing
                                     ? 'bg-[var(--accent-primary)]/14 ring-2 ring-inset ring-[var(--accent-primary)]'
                                     : isCurrentMonth
-                                    ? 'ld-cal-cell bg-[var(--surface-card)]'
-                                    : 'ld-cal-cell-muted bg-[var(--surface-elevated)]/85'
+                                    ? 'ld-cal-cell bg-[var(--surface-card)] hover:bg-[var(--surface-hover)]/55'
+                                    : 'ld-cal-cell-muted bg-[var(--surface-elevated)]/85 hover:bg-[var(--surface-hover)]/45'
                                 }`}
                               >
-                                <div className="flex items-center justify-between">
+                                {showMorphRing && (
+                                  <motion.span
+                                    layoutId="calendar-month-selected-ring"
+                                    transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                                    className="pointer-events-none absolute inset-0 bg-[var(--accent-primary)]/14"
+                                    style={{
+                                      boxShadow:
+                                        'inset 0 0 0 2px var(--accent-primary), inset 0 1px 0 var(--glass-highlight, transparent)',
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <div className="relative z-10 flex items-center justify-between">
                                   <span
                                     className={`inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full font-mono tabular-nums text-[11px] sm:text-xs transition-[background-color,color,transform] duration-200 ${
                                       isToday
@@ -1103,7 +1121,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                 ) : (
                                   <span aria-hidden="true" />
                                 )}
-                              </div>
+                              </motion.div>
                             );
                           })}
                         </div>
@@ -1194,6 +1212,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                     );
                   })}
                 </motion.div>
+                </LayoutGroup>
             </div>
           </motion.div>
         )}
@@ -1266,18 +1285,31 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                         .formatToParts(now)
                         .find((p) => p.type === 'timeZoneName')?.value || ''}
                     </div>
+                    <LayoutGroup id="calendar-week-header-selection">
                     {weekDays.map((day) => {
                       const dayKey = toLocalDateInputValue(day);
                       const isToday = dayKey === todayKey;
                       const isSelected = selectedDateKeys.includes(dayKey) || focusedDateKey === dayKey;
+                      const showWeekMorph = isSelected && selectedDateKeys.length <= 1;
                       return (
                         <div
                           key={day.toISOString()}
-                          className={`border-r last:border-r-0 border-[var(--border-muted)] px-2 py-2 transition-colors duration-200 ${
-                            isSelected ? 'bg-[var(--accent-primary)]/12' : 'bg-[var(--surface-elevated)]/40'
+                          onClick={() => setSelectedDateKeys([dayKey])}
+                          className={`relative border-r last:border-r-0 border-[var(--border-muted)] px-2 py-2 transition-colors duration-200 cursor-pointer ${
+                            isSelected && !showWeekMorph
+                              ? 'bg-[var(--accent-primary)]/12'
+                              : 'bg-[var(--surface-elevated)]/40 hover:bg-[var(--surface-hover)]/50'
                           }`}
                         >
-                          <div className="flex items-center justify-center gap-1.5">
+                          {showWeekMorph && (
+                            <motion.span
+                              layoutId="calendar-week-selected-pill"
+                              transition={prefersReduced ? { duration: 0 } : SPRING_MORPH}
+                              className="pointer-events-none absolute inset-0 bg-[var(--accent-primary)]/12 ring-1 ring-inset ring-[var(--accent-primary)]/45"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="relative z-10 flex items-center justify-center gap-1.5">
                             <span className="text-[11px] font-medium text-[var(--text-secondary)]">
                               {new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(day)}
                             </span>
@@ -1296,6 +1328,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                         </div>
                       );
                     })}
+                    </LayoutGroup>
                   </div>
 
                   {weekAllDayLayout && weekAllDayLayout.segments.length > 0 && (

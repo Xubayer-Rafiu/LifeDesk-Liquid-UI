@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { POPOVER_VARIANTS, SPRING_POPOVER } from '../../lib/motion';
+import { POPOVER_OPTIC_VARIANTS, SPRING_MODAL, SPRING_TACTILE } from '../../motion/springs';
 
 export interface DatePickerCell {
   iso: string;
@@ -152,10 +152,10 @@ export const MaterialDatePickerPopover: React.FC<MaterialDatePickerPopoverProps>
       key="go-to-date-popover"
       role="dialog"
       aria-label="Go to Date"
-      initial={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.initial}
-      animate={POPOVER_VARIANTS.animate}
-      exit={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.exit}
-      transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
+      initial={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.initial}
+      animate={POPOVER_OPTIC_VARIANTS.animate}
+      exit={prefersReduced ? { opacity: 0 } : POPOVER_OPTIC_VARIANTS.exit}
+      transition={prefersReduced ? { duration: 0 } : SPRING_MODAL}
       className="ld-popover ld-frosted-popover fixed inset-x-3 top-[6.25rem] mx-auto w-[min(19.5rem,calc(100vw-1.5rem))] sm:inset-x-auto sm:mx-0 sm:absolute sm:right-0 sm:top-[calc(100%+6px)] sm:w-[19rem] z-50 origin-top sm:origin-top-right rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 shadow-xl"
     >
       <form
@@ -269,14 +269,17 @@ export const MaterialDatePickerPopover: React.FC<MaterialDatePickerPopoverProps>
               </div>
             ))}
           </div>
+          <LayoutGroup id="datepicker-grid-selection">
           <div className="grid grid-cols-7 gap-0.5">
             {cells.map((cell) => {
               const isSelected = value === cell.iso;
               const isToday = todayKey === cell.iso;
               return (
-                <button
+                <motion.button
                   key={cell.iso}
                   type="button"
+                  whileTap={prefersReduced ? undefined : { scale: 0.92 }}
+                  transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
                   onClick={() => {
                     onChange(cell.iso);
                     if (!cell.inCurrentMonth) {
@@ -290,9 +293,9 @@ export const MaterialDatePickerPopover: React.FC<MaterialDatePickerPopoverProps>
                   onDoubleClick={() => onSubmit(cell.iso)}
                   aria-label={cell.iso}
                   aria-selected={isSelected}
-                  className={`flex h-8 w-full items-center justify-center rounded-lg font-mono text-[11px] tabular-nums transition-colors cursor-pointer ${
+                  className={`relative flex h-8 w-full items-center justify-center rounded-lg font-mono text-[11px] tabular-nums transition-colors cursor-pointer ${
                     isSelected
-                      ? 'ld-glass-primary bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)] shadow-xs'
+                      ? 'font-semibold text-[var(--accent-primary-fg)]'
                       : isToday
                       ? 'ring-1 ring-inset ring-[var(--accent-primary)]/70 bg-[var(--accent-primary)]/10 font-semibold text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] hover:bg-[var(--accent-primary)]/18'
                       : cell.inCurrentMonth
@@ -300,11 +303,20 @@ export const MaterialDatePickerPopover: React.FC<MaterialDatePickerPopoverProps>
                       : 'text-[var(--text-secondary)] opacity-45 hover:opacity-85 hover:bg-[var(--surface-hover)]'
                   }`}
                 >
-                  {cell.day}
-                </button>
+                  {isSelected && (
+                    <motion.span
+                      layoutId="datepicker-selected-day"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_TACTILE}
+                      className="ld-glass-primary absolute inset-0 rounded-lg bg-[var(--accent-primary)] shadow-xs"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{cell.day}</span>
+                </motion.button>
               );
             })}
           </div>
+          </LayoutGroup>
         </div>
 
         <div className="flex items-center justify-end gap-1.5 border-t border-[var(--border-muted)] pt-2">

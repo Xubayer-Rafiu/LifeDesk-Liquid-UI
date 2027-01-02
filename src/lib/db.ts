@@ -221,6 +221,32 @@ export function putRecord<T>(storeName: StoreName, value: T): Promise<void> {
   return openDB().then(executePut);
 }
 
+export function putRecordsBatch<T>(storeName: StoreName, values: T[]): Promise<void> {
+  if (values.length === 0) return Promise.resolve();
+  if (values.length === 1) return putRecord(storeName, values[0]);
+  const executeBatch = (db: IDBDatabase) =>
+    new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      for (const value of values) {
+        store.put(value);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB batch write aborted'));
+    });
+
+  if (dbInstance) {
+    try {
+      return executeBatch(dbInstance);
+    } catch {
+      dbInstance = null;
+      dbPromise = null;
+    }
+  }
+  return openDB().then(executeBatch);
+}
+
 export async function deleteRecord(storeName: StoreName, id: string): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
