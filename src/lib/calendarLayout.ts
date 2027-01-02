@@ -86,7 +86,7 @@ export function buildWeekRowLayout(
 
     if (selectedDates.length > 0) {
       // Group strictly by stable event.id (never merge distinct events)
-      const groupKey = `${occ.event.isNationalEvent ? 'nat' : 'usr'}:${occ.event.id}`;
+      const groupKey = `usr:${occ.event.id}`;
       if (handledSelectedDateEvents.has(groupKey)) continue;
       handledSelectedDateEvents.add(groupKey);
 

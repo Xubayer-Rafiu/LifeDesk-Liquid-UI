@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   Banknote,
   Calculator,
@@ -17,7 +17,7 @@ import {
   calculateCashOut,
   evaluateExpression,
 } from '../../lib/calculator';
-import { SPRING_CONTROL, VIEW_TRANSITION } from '../../lib/motion';
+import { SPRING_CONTROL, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
 
 interface CalcHistoryEntry {
   id: string;
@@ -284,61 +284,66 @@ export const CalculatorModule: React.FC = memo(() => {
           </p>
         </div>
 
-        <div className="ld-frosted-segmented relative inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
-          <button
-            type="button"
-            onClick={() => setMode('standard')}
-            className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              mode === 'standard'
-                ? 'text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {mode === 'standard' && (
-              <span
-                className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
-                aria-hidden="true"
-              />
-            )}
-            <Calculator className="h-3.5 w-3.5" />
-            Standard
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('cashout')}
-            className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              mode === 'cashout'
-                ? 'text-[var(--accent-primary-fg)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {mode === 'cashout' && (
-              <span
-                className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm transition-opacity duration-150"
-                aria-hidden="true"
-              />
-            )}
-            <Banknote className="h-3.5 w-3.5" />
-            Cash-Out Charge
-          </button>
-        </div>
+        <LayoutGroup id="calc-mode-switch">
+          <div className="ld-frosted-segmented relative inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
+            <button
+              type="button"
+              onClick={() => setMode('standard')}
+              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                mode === 'standard'
+                  ? 'text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {mode === 'standard' && (
+                <motion.span
+                  layoutId="calc-mode-thumb"
+                  transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                  className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--surface-card)] shadow-sm"
+                  aria-hidden="true"
+                />
+              )}
+              <Calculator className="h-3.5 w-3.5" />
+              Standard
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('cashout')}
+              className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                mode === 'cashout'
+                  ? 'text-[var(--accent-primary-fg)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {mode === 'cashout' && (
+                <motion.span
+                  layoutId="calc-mode-thumb"
+                  transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                  className="ld-frosted-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-sm"
+                  aria-hidden="true"
+                />
+              )}
+              <Banknote className="h-3.5 w-3.5" />
+              Cash-Out Charge
+            </button>
+          </div>
+        </LayoutGroup>
       </div>
 
       <AnimatePresence mode="wait" initial={false}>
       {mode === 'standard' ? (
         <motion.div
           key="calc-standard"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+          exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
           className="grid grid-cols-1 lg:grid-cols-3 gap-5"
         >
           {/* Calculator body */}
           <section className="calc-surface ld-frosted-surface lg:col-span-2 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-4">
-            <div className="ld-calc-display rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-4 sm:p-5 text-right min-h-[120px] flex flex-col justify-between">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
-                <span className="truncate font-mono">{expr || 'Use keyboard or tap buttons'}</span>
+            <div className="ld-calc-display rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-4 sm:p-5 text-right h-[142px] sm:h-[150px] shrink-0 overflow-hidden flex flex-col justify-between">
+              <div className="flex h-7 shrink-0 items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+                <span className="min-w-0 truncate font-mono leading-none">{expr || 'Use keyboard or tap buttons'}</span>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
@@ -360,17 +365,28 @@ export const CalculatorModule: React.FC = memo(() => {
                   </button>
                 </div>
               </div>
-              <div>
-                {errorText ? (
-                  <p className="text-lg font-semibold text-[var(--color-error-text)]">{errorText}</p>
-                ) : (
-                  <div className="font-mono tabular-nums text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-tight text-[var(--text-primary)] truncate">
-                    {justEvaluated ? resultText : livePreview || resultText}
-                  </div>
-                )}
-                {!justEvaluated && livePreview && (
-                  <p className="font-mono text-[11px] text-[var(--text-secondary)]">Preview</p>
-                )}
+              <div className="flex flex-col justify-end shrink-0">
+                <div className="flex h-[48px] sm:h-[54px] shrink-0 items-center justify-end overflow-hidden">
+                  {errorText ? (
+                    <p className="truncate text-lg font-semibold leading-none text-[var(--color-error-text)]">
+                      {errorText}
+                    </p>
+                  ) : (
+                    <div className="w-full overflow-x-auto overflow-y-hidden no-scrollbar text-right font-mono tabular-nums text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-none whitespace-nowrap text-[var(--text-primary)]">
+                      {justEvaluated ? resultText : livePreview || resultText}
+                    </div>
+                  )}
+                </div>
+                <p
+                  aria-hidden={Boolean(errorText || justEvaluated || !livePreview)}
+                  className={`h-4 shrink-0 font-mono text-[11px] leading-4 text-[var(--text-secondary)] transition-opacity duration-150 ${
+                    !errorText && !justEvaluated && livePreview
+                      ? 'opacity-100'
+                      : 'opacity-0 pointer-events-none select-none'
+                  }`}
+                >
+                  Preview
+                </p>
               </div>
             </div>
 
@@ -459,10 +475,9 @@ export const CalculatorModule: React.FC = memo(() => {
       ) : (
         <motion.div
           key="calc-cashout"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+          exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
           className="grid grid-cols-1 lg:grid-cols-5 gap-5"
         >
           {/* Inputs */}
@@ -628,11 +643,11 @@ export const CalculatorModule: React.FC = memo(() => {
           {/* Breakdown & Formula */}
           <section className="calc-surface ld-frosted-surface lg:col-span-3 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-[var(--border-muted)]">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-[var(--text-secondary)]">
                   Maximum Cash-Out Amount
                 </p>
-                <div className="mt-1 font-mono tabular-nums text-[clamp(2rem,4.5vw,3rem)] font-bold leading-none text-[var(--accent-teal)]">
+                <div className="mt-1 flex h-[48px] items-center overflow-x-auto overflow-y-hidden no-scrollbar font-mono tabular-nums text-[clamp(2rem,4.5vw,3rem)] font-bold leading-none whitespace-nowrap text-[var(--accent-teal)]">
                   {fmtTaka(cashOutResult.cashOutAmount)}
                 </div>
               </div>

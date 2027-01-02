@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { MotionModal } from './MotionModal';
-import { BUTTON_TAP } from '../../lib/motion';
+import { BUTTON_TAP, MICRO_TRANSITION } from '../../lib/motion';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -26,6 +26,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const prefersReduced = useReducedMotion();
   const [typed, setTyped] = useState('');
 
   useEffect(() => {
@@ -58,7 +59,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
       <div className="mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : BUTTON_TAP}
+          transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
           type="button"
           onClick={onCancel}
           className="min-h-[42px] sm:min-h-0 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-4 py-2 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
@@ -66,11 +68,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           {cancelLabel}
         </motion.button>
         <motion.button
-          whileTap={BUTTON_TAP}
+          whileTap={prefersReduced ? undefined : BUTTON_TAP}
+          transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
           type="button"
           disabled={!canConfirm}
           onClick={onConfirm}
-          className={`min-h-[42px] sm:min-h-0 rounded-lg px-4 py-2 text-xs font-medium transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+          className={`min-h-[42px] sm:min-h-0 rounded-lg px-4 py-2 text-xs font-medium transition-[background-color,opacity] duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
             danger
               ? 'bg-[var(--color-error)] text-[var(--color-error-fg)] hover:opacity-90'
               : 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)]'

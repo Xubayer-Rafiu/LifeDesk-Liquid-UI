@@ -21,6 +21,9 @@ export interface FloatingWindowStatePayload {
   remainingMs?: number;
   baseMs?: number;
   startedAtMs?: number | null;
+  soundUrl?: string;
+  soundEnabled?: boolean;
+  soundVolume?: number;
   theme?: FloatingWindowThemePayload;
 }
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, GripVertical, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
-import { SPRING_CONTROL, SPRING_LAYOUT } from '../../lib/motion';
+import { POPOVER_VARIANTS, SPRING_LAYOUT, SPRING_POPOVER } from '../../lib/motion';
 import type { WidgetConfigBase, WidgetDragSource } from '../../hooks/useWidgetLayout';
 
 interface WidgetToolbarProps<TId extends string, TItem extends WidgetConfigBase<TId>> {
@@ -42,7 +42,7 @@ export function WidgetLayoutToolbar<TId extends string, TItem extends WidgetConf
   const prefersReduced = useReducedMotion();
 
   return (
-    <div className="flex flex-wrap items-center gap-2 shrink-0">
+    <div data-layout-edit-keep="true" className="flex flex-wrap items-center gap-2 shrink-0">
       <div ref={addWidgetsWrapRef} className="relative">
         <button
           type="button"
@@ -64,11 +64,11 @@ export function WidgetLayoutToolbar<TId extends string, TItem extends WidgetConf
         <AnimatePresence>
           {showAddWidgets && (
             <motion.div
-              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.985 }}
-              transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-              className={`ld-popover fixed left-3 right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:absolute sm:bottom-auto sm:left-auto sm:right-0 sm:top-full z-40 sm:mt-2 sm:w-[22rem] rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 shadow-xl transition-opacity ${
+              initial={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.initial}
+              animate={POPOVER_VARIANTS.animate}
+              exit={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.exit}
+              transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
+              className={`ld-popover fixed left-3 right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:absolute sm:bottom-auto sm:left-auto sm:right-0 sm:top-full z-40 sm:mt-2 sm:w-[22rem] origin-bottom sm:origin-top-right rounded-2xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 shadow-xl transition-opacity ${
                 dragSource?.from === 'available' ? 'opacity-55' : 'opacity-100'
               }`}
               role="region"
@@ -228,6 +228,7 @@ export function EditableWidgetCard<TId extends string>({
 
   return (
     <motion.div
+      data-layout-edit-keep="true"
       layout={prefersReduced || !isEditing ? false : 'position'}
       transition={prefersReduced ? { duration: 0 } : SPRING_LAYOUT}
       animate={
@@ -272,7 +273,7 @@ export function EditableWidgetCard<TId extends string>({
       {isEditing && (
         <>
           <div
-            className={`pointer-events-none absolute inset-0 z-10 rounded-[14px] transition-all ${
+            className={`pointer-events-none absolute inset-0 z-10 rounded-[14px] transition-colors duration-150 ${
               isDropTarget
                 ? 'ring-2 ring-[var(--accent-primary)] bg-[var(--accent-primary)]/8 border-2 border-dashed border-[var(--accent-primary)]'
                 : 'border-2 border-dashed border-[var(--accent-primary)]/35'

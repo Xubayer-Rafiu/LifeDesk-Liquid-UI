@@ -6,6 +6,30 @@ import {
   FinanceTransaction,
 } from '../types';
 
+export const ALL_ACCOUNTS_SCOPE_ID = '__all_accounts__';
+
+export function isAllAccountsScope(accountId: string | null | undefined): boolean {
+  return accountId === ALL_ACCOUNTS_SCOPE_ID;
+}
+
+export function getAllAccountsCurrency(
+  accounts: FinanceAccount[],
+  fallback: CurrencyCode
+): CurrencyCode {
+  if (accounts.length === 0) return fallback;
+  const first = accounts[0].currency;
+  return accounts.every((a) => a.currency === first) ? first : fallback;
+}
+
+export function formatTransactionAccountLabel(
+  accountId: string | null | undefined,
+  accountMap: Map<string, FinanceAccount>
+): string {
+  if (isAllAccountsScope(accountId)) return 'All Accounts';
+  if (!accountId) return 'Account';
+  return accountMap.get(accountId)?.name || 'Account';
+}
+
 export const CURRENCY_META: Record<CurrencyCode, { symbol: string; name: string; decimals: number }> = {
   BDT: { symbol: '৳', name: 'Bangladeshi Taka', decimals: 2 },
   USD: { symbol: '$', name: 'US Dollar', decimals: 2 },
@@ -214,12 +238,20 @@ export function computeFinanceSummary(
   const mixedCurrencyWarning =
     currencySet.size > 1 || (currencySet.size === 1 && !currencySet.has(targetCurrency));
 
+  const hasAnyAccount = accounts.length > 0;
+  const includeAllScopeTx =
+    hasAnyAccount && (includedAccountIds === null || selectedAccounts.length > 0);
+
   // Filter range metrics to selected accounts & matching targetCurrency if multiple currencies exist
   let totalReceived = 0;
   let totalSpent = 0;
 
   for (const tx of rangeTxs) {
-    if (selectedAccounts.length > 0 && !includedSet.has(tx.accountId)) continue;
+    if (isAllAccountsScope(tx.accountId)) {
+      if (!includeAllScopeTx) continue;
+    } else if (selectedAccounts.length > 0 && !includedSet.has(tx.accountId)) {
+      continue;
+    }
     if (tx.currency !== targetCurrency && mixedCurrencyWarning) continue;
     const amt = Math.max(0, Number(tx.amount) || 0);
     if (tx.type === 'income') {
@@ -253,7 +285,11 @@ export function computeFinanceSummary(
       if (!fromIncluded && toIncluded) transferNet += amt;
       continue;
     }
-    if (!includedSet.has(tx.accountId)) continue;
+    if (isAllAccountsScope(tx.accountId)) {
+      if (!includeAllScopeTx) continue;
+    } else if (!includedSet.has(tx.accountId)) {
+      continue;
+    }
     if (tx.type === 'income') allTimeIncome += amt;
     else if (tx.type === 'refund') allTimeExpense -= amt;
     else if (tx.type === 'expense') allTimeExpense += amt;
@@ -423,7 +459,7 @@ export function transactionsToCSV(
       tx.category,
       signed.toFixed(2),
       tx.currency,
-      accMap.get(tx.accountId) || tx.accountId,
+      isAllAccountsScope(tx.accountId) ? 'All Accounts' : accMap.get(tx.accountId) || tx.accountId,
       tx.toAccountId ? accMap.get(tx.toAccountId) || tx.toAccountId : '',
       tx.notes || '',
     ]

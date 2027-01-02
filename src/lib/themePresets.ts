@@ -11,11 +11,26 @@ import {
 import {
   PALETTE_COLOR_DEFINITIONS,
   isPaletteEqual,
+  mixHex,
   normalizeCustomPalette,
   normalizeCustomPalettes,
   normalizeHex,
 } from './themes';
 import { formatThemeTokensAsCss, paletteToThemeTokens } from './themeTokenConfig';
+
+export function resolvePresetSecondaryAccent(
+  primaryAccent: string,
+  highlightColor: string,
+  explicitSecondary?: string
+): string {
+  if (explicitSecondary) {
+    const normalized = normalizeHex(explicitSecondary, '');
+    if (/^#[0-9A-F]{6}$/.test(normalized)) {
+      return normalized;
+    }
+  }
+  return mixHex(primaryAccent, highlightColor, 0.5);
+}
 
 export type ThemePresetGroup = 'app' | 'pikka';
 export type DarkPresetFilter = 'all' | 'app' | 'pikka';
@@ -368,7 +383,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#141917',
       borderMuted: '#28332E',
       accentPrimary: '#10B981',
-      accentSecondary: '#14B8A6',
+      accentSecondary: '#10B981',
       accentHighlight: '#34D399',
       textPrimary: '#ECFDF5',
       textSecondary: '#94A39B',
@@ -389,7 +404,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#151221',
       borderMuted: '#2E2747',
       accentPrimary: '#8B5CF6',
-      accentSecondary: '#EC4899',
+      accentSecondary: '#C084FC',
       accentHighlight: '#A78BFA',
       textPrimary: '#F5F3FF',
       textSecondary: '#A39BBD',
@@ -410,7 +425,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#161B26',
       borderMuted: '#273044',
       accentPrimary: '#8B5CF6',
-      accentSecondary: '#38BDF8',
+      accentSecondary: '#818CF8',
       accentHighlight: '#A78BFA',
       textPrimary: '#F8FAFC',
       textSecondary: '#94A3B8',
@@ -452,7 +467,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#1E293B',
       borderMuted: '#334155',
       accentPrimary: '#F59E0B',
-      accentSecondary: '#38BDF8',
+      accentSecondary: '#FB923C',
       accentHighlight: '#FBBF24',
       textPrimary: '#F1F5F9',
       textSecondary: '#94A3B8',
@@ -473,7 +488,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#1F2430',
       borderMuted: '#2E3648',
       accentPrimary: '#10B981',
-      accentSecondary: '#60A5FA',
+      accentSecondary: '#2DD4BF',
       accentHighlight: '#34D399',
       textPrimary: '#E2E8F0',
       textSecondary: '#94A3B8',
@@ -494,7 +509,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#18181B',
       borderMuted: '#27272A',
       accentPrimary: '#7FFF00',
-      accentSecondary: '#22D3EE',
+      accentSecondary: '#84CC16',
       accentHighlight: '#A3E635',
       textPrimary: '#FAFAFA',
       textSecondary: '#A1A1AA',
@@ -515,7 +530,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#1C2541',
       borderMuted: '#2D3B63',
       accentPrimary: '#FF6B6B',
-      accentSecondary: '#5BC0BE',
+      accentSecondary: '#FB7185',
       accentHighlight: '#FF8787',
       textPrimary: '#F7FAFC',
       textSecondary: '#9FB3C8',
@@ -536,7 +551,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#292524',
       borderMuted: '#3F3A36',
       accentPrimary: '#EAB308',
-      accentSecondary: '#D6D3D1',
+      accentSecondary: '#D4AF37',
       accentHighlight: '#FACC15',
       textPrimary: '#FAF7F5',
       textSecondary: '#A8A29E',
@@ -557,7 +572,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       surfaceCard: '#22223B',
       borderMuted: '#363659',
       accentPrimary: '#8C92AC',
-      accentSecondary: '#C084FC',
+      accentSecondary: '#93C5FD',
       accentHighlight: '#A5B4FC',
       textPrimary: '#F2F4F8',
       textSecondary: '#9CA3AF',

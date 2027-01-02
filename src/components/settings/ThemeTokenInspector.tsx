@@ -20,6 +20,7 @@ export interface ThemeTokenInspectorProps {
   selectedToken: ThemeTokenKey | null;
   currentColors: ThemeColorTokens;
   defaultColors: ThemeColorTokens;
+  overriddenTokens?: Partial<Record<ThemeTokenKey, boolean>>;
   recentSwatches: string[];
   onSelectToken: (token: ThemeTokenKey | null) => void;
   onPreviewColor: (token: ThemeTokenKey, hex: string) => void;
@@ -45,6 +46,7 @@ export const ThemeTokenInspector: React.FC<ThemeTokenInspectorProps> = React.mem
   selectedToken,
   currentColors,
   defaultColors,
+  overriddenTokens,
   recentSwatches,
   onSelectToken,
   onPreviewColor,
@@ -55,8 +57,10 @@ export const ThemeTokenInspector: React.FC<ThemeTokenInspectorProps> = React.mem
   const meta = selectedToken ? THEME_TOKEN_BY_KEY[selectedToken] : null;
   const activeHex = selectedToken ? currentColors[selectedToken] : '#6366F1';
   const defaultHex = selectedToken ? defaultColors[selectedToken] : '#6366F1';
+  const isSessionOverridden = Boolean(selectedToken && overriddenTokens?.[selectedToken]);
   const isEdited = Boolean(
-    selectedToken && activeHex.toUpperCase() !== defaultHex.toUpperCase()
+    selectedToken &&
+      (activeHex.toUpperCase() !== defaultHex.toUpperCase() || isSessionOverridden)
   );
 
   const [hexDraft, setHexDraft] = useState<string>(activeHex);
@@ -280,7 +284,7 @@ export const ThemeTokenInspector: React.FC<ThemeTokenInspectorProps> = React.mem
               </h4>
               {isEdited && (
                 <span className="rounded bg-[var(--accent-primary)]/14 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] whitespace-nowrap">
-                  Edited
+                  {isSessionOverridden ? 'Overridden' : 'Edited'}
                 </span>
               )}
             </div>

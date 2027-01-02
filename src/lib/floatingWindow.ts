@@ -29,6 +29,9 @@ export interface FloatingWindowState {
   remainingMs?: number;
   baseMs?: number;
   startedAtMs?: number | null;
+  soundUrl?: string;
+  soundEnabled?: boolean;
+  soundVolume?: number;
   theme?: 'light' | 'dark';
 }
 
@@ -193,6 +196,9 @@ function toElectronStatePayload(
     remainingMs: state.remainingMs,
     baseMs: state.baseMs,
     startedAtMs: state.startedAtMs ?? null,
+    soundUrl: state.soundUrl,
+    soundEnabled: state.soundEnabled,
+    soundVolume: state.soundVolume,
     theme: includeTheme ? buildThemePayload(effective).payload : undefined,
   };
 }
@@ -892,6 +898,9 @@ function buildFloatingDocument(
     remainingMs: initial.remainingMs,
     baseMs: initial.baseMs,
     startedAtMs: initial.startedAtMs ?? null,
+    soundUrl: initial.soundUrl || '',
+    soundEnabled: initial.soundEnabled !== false,
+    soundVolume: typeof initial.soundVolume === 'number' ? initial.soundVolume : 0.8,
     origin: window.location.origin,
     mode,
   }).replace(/</g, '\\u003c');
@@ -927,21 +936,14 @@ function buildFloatingDocument(
         var s = Math.max(0, Math.floor(ms));
         return '.' + pad2((s % 1000) / 10);
       }
-      function playChime() {
+      function playAutonomousSound() {
         try {
-          var Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return;
-          var ctx = new Ctx();
-          var osc = ctx.createOscillator();
-          var gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, ctx.currentTime);
-          gain.gain.setValueAtTime(0.08, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + 0.55);
+          if (hasLiveOpener() || st.soundEnabled === false || !st.soundUrl) return;
+          var vol = typeof st.soundVolume === 'number' ? Math.max(0, Math.min(1, st.soundVolume)) : 0.8;
+          if (vol <= 0) return;
+          var audio = new Audio(st.soundUrl);
+          audio.volume = vol;
+          audio.play().catch(function () {});
         } catch (e) {}
       }
 
@@ -1035,7 +1037,7 @@ function buildFloatingDocument(
               st.startedAtMs = null;
               if (!beeped) {
                 beeped = true;
-                playChime();
+                playAutonomousSound();
               }
             }
             disp = fmtHMS(rem);

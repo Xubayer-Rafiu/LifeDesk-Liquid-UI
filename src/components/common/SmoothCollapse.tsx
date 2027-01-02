@@ -48,7 +48,7 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
     setExpanded(false);
     const timer = window.setTimeout(() => {
       setRendered(false);
-    }, 220);
+    }, 270);
     return () => window.clearTimeout(timer);
   }, [open, unmountWhenClosed]);
 

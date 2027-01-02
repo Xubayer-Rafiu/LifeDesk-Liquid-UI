@@ -57,11 +57,13 @@ import {
 import { generateId } from '../../lib/db';
 import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   BUTTON_TAP,
   EASE_APPLE,
   SPRING_CONTROL,
+  VIEW_EXIT_TRANSITION,
+  VIEW_TRANSITION,
 } from '../../lib/motion';
 
 type HabitsTab = 'today' | 'weekly' | 'goals' | 'analytics';
@@ -559,7 +561,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           </div>
           <div className="h-1.5 w-full rounded-full bg-[var(--app-background)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300"
+              className="h-full rounded-full bg-[var(--accent-primary)] transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{ width: `${summary.dailyPercent}%` }}
             />
           </div>
@@ -604,7 +606,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
           </div>
           <div className="h-1.5 w-full rounded-full bg-[var(--app-background)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--accent-teal)] dark:bg-[var(--accent-secondary)] transition-all duration-300"
+              className="h-full rounded-full bg-[var(--accent-teal)] dark:bg-[var(--accent-secondary)] transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{ width: `${summary.weeklyPercent}%` }}
             />
           </div>
@@ -621,41 +623,45 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-muted)] pb-3">
-        <div className="ld-frosted-segmented inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] p-1 gap-1">
-          {(
-            [
-              { id: 'today' as HabitsTab, label: 'Today', icon: <Check className="h-3.5 w-3.5" /> },
-              { id: 'weekly' as HabitsTab, label: 'Weekly Grid', icon: <CalendarIcon className="h-3.5 w-3.5" /> },
-              { id: 'goals' as HabitsTab, label: 'Goals & Areas', icon: <Compass className="h-3.5 w-3.5" /> },
-              { id: 'analytics' as HabitsTab, label: 'Analytics', icon: <TrendingUp className="h-3.5 w-3.5" /> },
-            ]
-          ).map((t) => {
-            const isActive = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  isActive
-                    ? 'text-[var(--accent-primary-fg)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {isActive && (
-                  <span
-                    className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--accent-primary)] transition-opacity duration-150"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center gap-1.5">
-                  {t.icon}
-                  {t.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <LayoutGroup id="habits-main-tabs">
+          <div className="ld-frosted-segmented inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)] p-1 gap-1">
+            {(
+              [
+                { id: 'today' as HabitsTab, label: 'Today', icon: <Check className="h-3.5 w-3.5" /> },
+                { id: 'weekly' as HabitsTab, label: 'Weekly Grid', icon: <CalendarIcon className="h-3.5 w-3.5" /> },
+                { id: 'goals' as HabitsTab, label: 'Goals & Areas', icon: <Compass className="h-3.5 w-3.5" /> },
+                { id: 'analytics' as HabitsTab, label: 'Analytics', icon: <TrendingUp className="h-3.5 w-3.5" /> },
+              ]
+            ).map((t) => {
+              const isActive = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[var(--accent-primary-fg)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="habits-tab-thumb"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--accent-primary)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {t.icon}
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
 
         {(tab === 'today' || tab === 'weekly') && (
           <div className="flex flex-wrap items-center gap-2">
@@ -709,11 +715,12 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
         )}
       </div>
 
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={tab}
-          initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+          exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
         >
       {/* TAB 1: TODAY */}
       {tab === 'today' && (
@@ -1348,7 +1355,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
                         </div>
                         <div className="h-1.5 w-full rounded-full bg-[var(--app-background)] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-300"
+                            className="h-full rounded-full bg-[var(--accent-primary)] transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                             style={{ width: `${progress.percent}%` }}
                           />
                         </div>
@@ -1507,6 +1514,7 @@ export const HabitsModule: React.FC<HabitsModuleProps> = React.memo(({
         </div>
       )}
         </motion.div>
+      </AnimatePresence>
 
       {/* HABIT CREATE / EDIT MODAL */}
       <MotionModal

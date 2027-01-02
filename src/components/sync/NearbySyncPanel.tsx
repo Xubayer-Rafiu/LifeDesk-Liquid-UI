@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -37,7 +37,7 @@ import {
   importManualSyncPacket,
 } from '../../lib/nearbySync';
 import { downloadTextFile } from '../../lib/export';
-import { BUTTON_TAP, EASE_APPLE } from '../../lib/motion';
+import { BUTTON_TAP, MICRO_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
 import { DevicePairingModal } from './DevicePairingModal';
@@ -139,6 +139,7 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
   onManualDeltaImported,
   onStatus,
 }) => {
+  const prefersReduced = useReducedMotion();
   const [pairingOpen, setPairingOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [unpairTarget, setUnpairTarget] = useState<PairedDevice | null>(null);
@@ -223,18 +224,40 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
   };
 
   return (
-    <div className="ld-frosted-surface space-y-4 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5">
+    <div className="ld-frosted-surface h-full flex flex-col gap-3.5 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4">
       {/* Header + Primary "Sync All My Devices" CTA */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
         <div className="space-y-0.5 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Wifi className="h-4 w-4 text-[var(--accent-secondary)] shrink-0" />
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
               Nearby Sync (Trusted Devices)
             </h3>
+            <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-muted)] bg-[var(--surface-elevated)]/70 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  nearbySyncing
+                    ? 'bg-[var(--accent-primary)] animate-pulse'
+                    : failedCount > 0
+                    ? 'bg-[var(--color-error)]'
+                    : pairedDevices.length > 0
+                    ? 'bg-[var(--color-success)]'
+                    : 'bg-[var(--text-secondary)]/50'
+                }`}
+              />
+              {nearbySyncing
+                ? nearbyPaused
+                  ? 'Paused'
+                  : 'Syncing'
+                : pairedDevices.length === 0
+                ? 'Unpaired'
+                : failedCount > 0
+                ? `${failedCount} need attention`
+                : `${pairedDevices.length} paired`}
+            </span>
           </div>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Synchronize Windows laptops, Android phones, and tablets directly using QR-paired trust — no internet or cloud hosting required.
+          <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            Sync Windows laptops, Android phones, and tablets via QR-paired trust — no cloud hosting required.
           </p>
         </div>
 
@@ -243,23 +266,23 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
           type="button"
           disabled={nearbySyncing}
           onClick={() => void onSyncAllDevices()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60 transition-colors cursor-pointer shrink-0"
+          className="inline-flex h-8 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-60 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer shrink-0"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${nearbySyncing && !nearbyPaused ? 'animate-spin' : ''}`} />
-          {nearbySyncing ? (nearbyPaused ? 'Sync Paused' : 'Syncing Devices…') : 'Sync All My Devices'}
+          {nearbySyncing ? (nearbyPaused ? 'Sync Paused' : 'Syncing…') : 'Sync All My Devices'}
         </motion.button>
       </div>
 
       {/* Controls toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <motion.button
           whileTap={BUTTON_TAP}
           type="button"
           disabled={nearbySyncing}
           onClick={() => void onSyncThisDevice()}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-50 cursor-pointer"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
-          <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-success-text)]" />
+          <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-success-text)] shrink-0" />
           Sync This Device
         </motion.button>
 
@@ -268,9 +291,9 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
             whileTap={BUTTON_TAP}
             type="button"
             onClick={onTogglePause}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-3 py-1.5 text-xs font-medium text-[var(--accent-highlight-text)] cursor-pointer"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-highlight-text)] cursor-pointer"
           >
-            {nearbyPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            {nearbyPaused ? <Play className="h-3 w-3 shrink-0" /> : <Pause className="h-3 w-3 shrink-0" />}
             {nearbyPaused ? 'Resume Sync' : 'Pause Sync'}
           </motion.button>
         )}
@@ -280,9 +303,9 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
           type="button"
           disabled={nearbySyncing || failedCount === 0}
           onClick={() => void onRetryFailedDevices()}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-40 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-3 w-3 shrink-0" />
           Retry Failed Devices{failedCount > 0 ? ` (${failedCount})` : ''}
         </motion.button>
 
@@ -290,9 +313,9 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
           whileTap={BUTTON_TAP}
           type="button"
           onClick={() => setPairingOpen(true)}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 px-3 py-1.5 text-xs font-medium text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] hover:bg-[var(--accent-primary)]/20 cursor-pointer"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] hover:bg-[var(--accent-primary)]/20 transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
-          <QrCode className="h-3.5 w-3.5" />
+          <QrCode className="h-3.5 w-3.5 shrink-0" />
           Pair Device (QR)
         </motion.button>
 
@@ -300,9 +323,9 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
           whileTap={BUTTON_TAP}
           type="button"
           onClick={() => setHistoryOpen(true)}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
         >
-          <History className="h-3.5 w-3.5" />
+          <History className="h-3 w-3 shrink-0" />
           View Sync History
         </motion.button>
 
@@ -311,9 +334,9 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
             whileTap={BUTTON_TAP}
             type="button"
             onClick={onOpenConflicts}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-3 py-1.5 text-xs font-medium text-[var(--accent-highlight-text)] cursor-pointer"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-2.5 py-1 text-[11px] font-medium text-[var(--accent-highlight-text)] cursor-pointer"
           >
-            <AlertTriangle className="h-3.5 w-3.5" />
+            <AlertTriangle className="h-3 w-3 shrink-0" />
             Resolve Conflicts ({nearbyConflictCount || conflicts.length})
           </motion.button>
         )}
@@ -324,31 +347,31 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
         {(nearbySyncing || (progress && progress.stage !== 'idle' && progress.stage !== 'completed')) && progress && (
           <motion.div
             key="nearby-progress"
-            initial={{ opacity: 0, y: -6 }}
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: EASE_APPLE }}
-            className="rounded-xl border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 p-4 space-y-2.5"
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
+            className="rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/12 p-3 space-y-2"
           >
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[var(--text-primary)] capitalize">
+              <span className="font-semibold text-[var(--text-primary)] capitalize min-w-0 truncate">
                 {progress.stage} · {progress.message}
               </span>
-              <span className="font-mono tabular-nums font-semibold text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]">
+              <span className="font-mono tabular-nums font-semibold text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] shrink-0">
                 {progress.overallProgress}%
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-primary)]/20">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--accent-primary)]/20">
               <motion.div
-                className="h-full rounded-full bg-[var(--accent-primary)]"
-                initial={{ width: 0 }}
-                animate={{ width: `${progress.overallProgress}%` }}
-                transition={{ duration: 0.28, ease: EASE_APPLE }}
+                className="h-full w-full origin-left rounded-full bg-[var(--accent-primary)]"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: Math.max(0, Math.min(1, progress.overallProgress / 100)) }}
+                transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
               />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--text-secondary)]">
-              <span>Pending queued changes: <strong>{totalPendingChanges}</strong></span>
-              <span>Conflicts requiring review: <strong>{conflicts.length}</strong></span>
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+              <span>Queued changes: <strong>{totalPendingChanges}</strong></span>
+              <span>Conflicts: <strong>{conflicts.length}</strong></span>
             </div>
           </motion.div>
         )}
@@ -359,46 +382,46 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
         {lastReport && !nearbySyncing && (
           <motion.div
             key={lastReport.id}
-            initial={{ opacity: 0, y: 6 }}
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22, ease: EASE_APPLE }}
-            className="rounded-xl border border-[var(--border-muted)] bg-[var(--input-background)]/80 p-4 space-y-2.5"
+            transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
+            className="rounded-lg border border-[var(--border-muted)] bg-[var(--input-background)]/80 p-3 space-y-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                 {lastReport.overallStatus === 'completed' ? (
-                  <CheckCircle2 className="h-4 w-4 text-[var(--color-success-text)]" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-success-text)] shrink-0" />
                 ) : lastReport.overallStatus === 'failed' ? (
-                  <XCircle className="h-4 w-4 text-[var(--color-error-text)]" />
+                  <XCircle className="h-3.5 w-3.5 text-[var(--color-error-text)] shrink-0" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4 text-[var(--color-warning-text)]" />
+                  <AlertTriangle className="h-3.5 w-3.5 text-[var(--color-warning-text)] shrink-0" />
                 )}
                 <span>
                   {lastReport.overallStatus === 'completed'
                     ? 'Synchronization completed'
                     : lastReport.overallStatus === 'failed'
                     ? 'Synchronization encountered errors'
-                    : 'Synchronization completed with items to review'}
+                    : 'Completed with items to review'}
                 </span>
               </div>
-              <span className="text-[11px] text-[var(--text-secondary)]">
+              <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)]">
                 {new Date(lastReport.completedAt).toLocaleTimeString()}
               </span>
             </div>
 
             {lastReport.devices.length > 0 && (
-              <ul className="space-y-1 text-xs text-[var(--text-strong)]">
+              <ul className="space-y-1 text-[11px] text-[var(--text-strong)]">
                 {lastReport.devices.map((d) => (
-                  <li key={d.deviceId} className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <DeviceIcon type={d.deviceType} className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                      {d.deviceName}:{' '}
-                      <span className={STATUS_META[d.status].colorClass}>
+                  <li key={d.deviceId} className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-1.5 font-medium truncate">
+                      <DeviceIcon type={d.deviceType} className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                      <span className="truncate">{d.deviceName}:</span>{' '}
+                      <span className={`${STATUS_META[d.status].colorClass} shrink-0`}>
                         {STATUS_META[d.status].label}
                       </span>
                     </span>
-                    <span className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)]">
+                    <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)] shrink-0">
                       ↑{d.recordsSent} ↓{d.recordsReceived}
                     </span>
                   </li>
@@ -406,36 +429,36 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
               </ul>
             )}
 
-            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 border-t border-[var(--border-muted)] text-[11px] text-[var(--text-secondary)]">
-              <span>Records transferred: <strong>{lastReport.recordsTransferred}</strong></span>
-              <span>Conflicts requiring review: <strong>{lastReport.conflictsCount}</strong></span>
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1.5 border-t border-[var(--border-muted)] text-[10px] text-[var(--text-secondary)]">
+              <span>Transferred: <strong>{lastReport.recordsTransferred}</strong></span>
+              <span>Conflicts: <strong>{lastReport.conflictsCount}</strong></span>
               <span>Offline skipped: <strong>{lastReport.offlineDevices}</strong></span>
-              <span>Commit verified: <strong>{lastReport.verifiedCommit ? 'Yes' : 'No'}</strong></span>
+              <span>Verified: <strong>{lastReport.verifiedCommit ? 'Yes' : 'No'}</strong></span>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* This Device Identity & Auto-Sync Toggle */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--border-muted)]/70 pt-4">
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-[var(--text-primary)]">
+      <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-muted)]/70 pt-3">
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
             This Device
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap gap-1.5">
             <input
               type="text"
               maxLength={60}
               value={editingName}
               onChange={(e) => setEditingName(e.target.value)}
               aria-label="This device name"
-              className="h-9 flex-1 min-w-[140px] rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+              className="h-8 flex-1 min-w-[130px] rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
             />
             <select
               value={editingType}
               onChange={(e) => setEditingType(e.target.value as NearbyDeviceType)}
               aria-label="This device type"
-              className="h-9 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+              className="h-8 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none shrink-0"
             >
               <option value="laptop">Laptop</option>
               <option value="desktop">Desktop</option>
@@ -445,21 +468,23 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
             <button
               type="button"
               onClick={handleSaveIdentity}
-              className="h-9 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+              className="h-8 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer shrink-0"
             >
               {savingIdentity ? 'Saved' : 'Save'}
             </button>
           </div>
-          <p className="font-mono text-[10px] text-[var(--text-secondary)]">ID: {identity.deviceId}</p>
+          <p className="font-mono text-[10px] text-[var(--text-secondary)] break-all">
+            ID: {identity.deviceId}
+          </p>
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <div>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-muted)]/70 bg-[var(--input-background)]/40 px-3 py-2">
+          <div className="min-w-0">
             <p className="text-xs font-medium text-[var(--text-primary)]">
               Auto-sync on reconnect
             </p>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              Automatically synchronize skipped offline devices when they come back online.
+              Sync skipped offline devices automatically when they return online.
             </p>
           </div>
           <AnimatedSwitch
@@ -471,17 +496,17 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
       </div>
 
       {/* Paired Trusted Devices List */}
-      <div className="space-y-2.5">
+      <div className="space-y-2 border-t border-[var(--border-muted)]/70 pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold text-[var(--text-primary)]">
+          <h4 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
             Paired Trusted Devices ({pairedDevices.length})
           </h4>
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-secondary)] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-secondary)] hover:underline cursor-pointer"
           >
-            <Upload className="h-3 w-3" />
+            <Upload className="h-3 w-3 shrink-0" />
             Import Offline Delta File
           </button>
           <input
@@ -494,26 +519,26 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
         </div>
 
         {pairedDevices.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--input-border)] p-6 text-center space-y-2">
-            <WifiOff className="h-5 w-5 mx-auto text-[var(--text-secondary)]" />
+          <div className="rounded-lg border border-dashed border-[var(--input-border)] bg-[var(--input-background)]/25 p-5 text-center space-y-2">
+            <WifiOff className="h-4.5 w-4.5 mx-auto text-[var(--text-secondary)]" />
             <p className="text-xs font-medium text-[var(--text-primary)]">
               No trusted devices paired yet
             </p>
-            <p className="text-[11px] text-[var(--text-secondary)] max-w-md mx-auto">
-              Pair your Windows laptop, Android phone, or Android tablet using a one-time QR code to start offline-safe, two-way synchronization.
+            <p className="text-[11px] text-[var(--text-secondary)] max-w-xs mx-auto leading-relaxed">
+              Pair your laptop, phone, or tablet with a one-time QR code for offline-safe, two-way synchronization.
             </p>
             <motion.button
               whileTap={BUTTON_TAP}
               type="button"
               onClick={() => setPairingOpen(true)}
-              className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
+              className="mt-0.5 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
             >
               <QrCode className="h-3.5 w-3.5" />
               Pair First Device
             </motion.button>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
             {pairedDevices.map((device) => {
               const live = progress?.deviceStates[device.id];
               const status: NearbyDeviceStatus = live?.status || device.lastStatus || 'offline';
@@ -531,31 +556,31 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
               return (
                 <div
                   key={device.id}
-                  className="rounded-xl border border-[var(--border-muted)] bg-[var(--input-background)]/60 p-3.5 space-y-2.5"
+                  className="rounded-lg border border-[var(--border-muted)] bg-[var(--input-background)]/55 p-2.5 sm:p-3 space-y-2"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--surface-elevated)] border border-[var(--input-border)] text-[var(--text-strong)] shrink-0">
-                        <DeviceIcon type={device.type} className="h-4 w-4" />
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-elevated)] border border-[var(--input-border)] text-[var(--text-strong)] shrink-0 mt-0.5">
+                        <DeviceIcon type={device.type} className="h-3.5 w-3.5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                             {device.name}
                           </span>
-                          <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${meta.colorClass}`}>
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-medium ${meta.colorClass} shrink-0`}>
                             <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
                             {meta.label}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--text-secondary)]">
                           <span className="capitalize">{device.type}</span>
                           <span>· {transportLabel}</span>
                           <span>
-                            · Last sync:{' '}
+                            ·{' '}
                             {device.lastSyncedAt
                               ? new Date(device.lastSyncedAt).toLocaleString()
-                              : 'Never'}
+                              : 'Never synced'}
                           </span>
                           {pending > 0 && (
                             <span className="font-medium text-[var(--accent-secondary)]">
@@ -566,12 +591,12 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => void handleExportDeltaForDevice(device)}
                         title="Export signed offline delta file for this device"
-                        className="rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] p-1.5 text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                        className="rounded-md border border-[var(--input-border)] bg-[var(--surface-elevated)] p-1.5 text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
                         aria-label={`Export offline sync delta for ${device.name}`}
                       >
                         <Download className="h-3.5 w-3.5" />
@@ -580,7 +605,7 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
                         type="button"
                         onClick={() => setUnpairTarget(device)}
                         title="Unpair device"
-                        className="rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--color-error-text)] hover:border-[var(--color-error-border)] cursor-pointer"
+                        className="rounded-md border border-[var(--input-border)] bg-[var(--surface-elevated)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--color-error-text)] hover:border-[var(--color-error-border)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
                         aria-label={`Unpair ${device.name}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -591,7 +616,7 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
                   {(status === 'syncing' || (live && live.progress > 0 && status !== 'offline')) && (
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
                       <motion.div
-                        className={`h-full rounded-full ${
+                        className={`h-full w-full origin-left rounded-full ${
                           status === 'failed'
                             ? 'bg-[var(--color-error)]'
                             : status === 'needs_attention'
@@ -600,15 +625,15 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
                             ? 'bg-[var(--color-success)]'
                             : 'bg-[var(--accent-primary)]'
                         }`}
-                        initial={{ width: 0 }}
-                        animate={{ width: `${devProgress}%` }}
-                        transition={{ duration: 0.25, ease: EASE_APPLE }}
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: Math.max(0, Math.min(1, devProgress / 100)) }}
+                        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                       />
                     </div>
                   )}
 
                   {errMsg && (
-                    <p className="text-[11px] text-[var(--color-error-text)]">{errMsg}</p>
+                    <p className="text-[11px] text-[var(--color-error-text)] break-words">{errMsg}</p>
                   )}
                 </div>
               );
@@ -618,8 +643,8 @@ export const NearbySyncPanel: React.FC<NearbySyncPanelProps> = ({
       </div>
 
       {/* Honest Transport Notice */}
-      <p className="border-t border-[var(--border-muted)]/70 pt-3 text-[11px] text-[var(--text-secondary)] leading-relaxed">
-        <strong className="font-medium text-[var(--text-primary)]">How offline Nearby Sync works:</strong> Standard browser PWAs cannot run silent Bluetooth or mDNS radio discovery without a native wrapper. LifeDesk synchronizes paired devices over same-device windows (instant offline BroadcastChannel), the built-in local server relay (LAN/Wi-Fi), or signed offline delta files when air-gapped.
+      <p className="mt-auto border-t border-[var(--border-muted)]/70 pt-2.5 text-[10px] text-[var(--text-secondary)] leading-relaxed">
+        <strong className="font-medium text-[var(--text-primary)]">Offline transport note:</strong> Browser PWAs cannot run silent Bluetooth/mDNS radio discovery without a native wrapper. LifeDesk syncs via same-device windows (BroadcastChannel), the local server relay (LAN/Wi-Fi), or signed offline delta files.
       </p>
 
       <DevicePairingModal

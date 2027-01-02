@@ -16,11 +16,11 @@ import {
   Plus,
   RotateCcw,
   Settings2,
+  Square,
   SquareDot,
   Timer,
   Trash2,
   Upload,
-  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -38,7 +38,14 @@ import {
   getTimeParts,
   getTimezoneOffsetLabel,
 } from '../../lib/datetime';
-import { BUILTIN_SOUNDS, playSoundOnce, unlockAudio } from '../../lib/audio';
+import {
+  BUILTIN_SOUNDS,
+  getAlarmSoundLabel,
+  getAlarmSoundUrl,
+  normalizeAlarmSoundId,
+  unlockAudio,
+} from '../../lib/audio';
+import { useSoundPreview } from '../../hooks/useSoundPreview';
 import { generateId } from '../../lib/db';
 import { downloadTextFile } from '../../lib/export';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -53,8 +60,15 @@ import {
   getLiveTimerRemaining,
 } from './TimerWidgets';
 import { PreStartState } from '../../hooks/usePreStartCountdown';
-import { motion, useReducedMotion } from 'motion/react';
-import { BUTTON_TAP, EASE_APPLE, SPRING_CONTROL, SPRING_SNAPPY } from '../../lib/motion';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import {
+  BUTTON_TAP,
+  EASE_APPLE,
+  SPRING_CONTROL,
+  SPRING_SNAPPY,
+  VIEW_EXIT_TRANSITION,
+  VIEW_TRANSITION,
+} from '../../lib/motion';
 import {
   formatFloatingCentis,
   formatFloatingHMS,
@@ -545,6 +559,27 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
     seconds: 0,
     sound: settings.defaultAlarmSound as AlarmSoundId,
   });
+
+  const alarmSoundPreview = useSoundPreview({
+    soundId: normalizeAlarmSoundId(
+      alarmForm.sound,
+      Boolean(settings.customSoundDataUrl)
+    ),
+    customSoundDataUrl: settings.customSoundDataUrl,
+    volume: settings.soundVolume,
+    active: showAlarmModal,
+  });
+
+  const timerSoundPreview = useSoundPreview({
+    soundId: normalizeAlarmSoundId(
+      timerForm.sound,
+      Boolean(settings.customSoundDataUrl)
+    ),
+    customSoundDataUrl: settings.customSoundDataUrl,
+    volume: settings.soundVolume,
+    active: showTimerModal,
+  });
+
   const [selectedTimerId, setSelectedTimerId] = useState<string | null>(null);
   const [timerViewMode, setTimerViewMode] = useState<'selected' | 'all'>(() => {
     try {
@@ -1118,6 +1153,9 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
           durationMs: t.durationMs,
           remainingMs: t.remainingMs,
           startedAtMs: t.status === 'running' ? (t.startedAt ?? Date.now()) : null,
+          soundUrl: getAlarmSoundUrl(t.sound, settings.customSoundDataUrl),
+          soundEnabled: settings.soundEnabled,
+          soundVolume: settings.soundVolume,
           theme: isDarkActive ? 'dark' : 'light',
         },
         makeTimerCallbacks(t.id)
@@ -1125,7 +1163,15 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
       if (res.opened) setFloatingCheckNonce((n) => n + 1);
       if (res.message) showFloatingToast(res.message);
     },
-    [getLiveRemaining, isDarkActive, makeTimerCallbacks, showFloatingToast]
+    [
+      getLiveRemaining,
+      isDarkActive,
+      makeTimerCallbacks,
+      settings.customSoundDataUrl,
+      settings.soundEnabled,
+      settings.soundVolume,
+      showFloatingToast,
+    ]
   );
 
   // Sync open stopwatch floating window ONLY while floating window is open
@@ -1190,6 +1236,9 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
             durationMs: t.durationMs,
             remainingMs: t.remainingMs,
             startedAtMs: t.status === 'running' ? (t.startedAt ?? Date.now()) : null,
+            soundUrl: getAlarmSoundUrl(t.sound, settings.customSoundDataUrl),
+            soundEnabled: settings.soundEnabled,
+            soundVolume: settings.soundVolume,
             theme: isDarkActive ? 'dark' : 'light',
           },
           makeTimerCallbacks(t.id)
@@ -1204,7 +1253,16 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
     if (!anyRunning) return;
     const id = window.setInterval(syncTimers, 1000);
     return () => window.clearInterval(id);
-  }, [timers, floatingCheckNonce, isDarkActive, getLiveRemaining, makeTimerCallbacks]);
+  }, [
+    timers,
+    floatingCheckNonce,
+    isDarkActive,
+    getLiveRemaining,
+    makeTimerCallbacks,
+    settings.customSoundDataUrl,
+    settings.soundEnabled,
+    settings.soundVolume,
+  ]);
 
   const tabs: { id: ClockTab; label: string; icon: React.ReactNode }[] = [
     { id: 'clock', label: 'Clock', icon: <Clock className="h-4 w-4" /> },
@@ -1388,86 +1446,94 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
     <div className="dark-night-clock mx-auto w-full max-w-6xl p-4 sm:p-7 space-y-6">
       {/* Sub-navigation bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--dn-border)] pb-4">
-        <div className="ld-liquid-segmented ld-frosted-segmented flex max-w-full items-center gap-1 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-1 overflow-x-auto">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange(tab.id)}
-                className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'text-[var(--dn-accent-fg)]'
-                    : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)] hover:bg-[var(--dn-surface-hover)]'
-                }`}
-              >
-                {isActive && (
-                  <span
-                    className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--dn-accent)] dn-glow-pink transition-opacity duration-150"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center gap-2">
-                  {tab.icon}
-                  {tab.label}
-                  {tab.id === 'stopwatch' && (swRunning || swPreStartState.active) && (
-                    <span
-                      className={`ml-0.5 text-[10px] font-mono ${
-                        isActive ? 'text-[var(--dn-accent-fg)]' : 'text-[var(--dn-data-text)]'
-                      }`}
-                    >
-                      •
-                    </span>
+        <LayoutGroup id="clock-main-tabs">
+          <motion.div layoutScroll className="ld-liquid-segmented ld-frosted-segmented flex max-w-full items-center gap-1 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-1 overflow-x-auto">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onTabChange(tab.id)}
+                  className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'text-[var(--dn-accent-fg)]'
+                      : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)] hover:bg-[var(--dn-surface-hover)]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="clock-main-tab-thumb"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--dn-accent)] dn-glow-pink"
+                      aria-hidden="true"
+                    />
                   )}
-                  {tab.id === 'timers' && (hasRunningTimer || timerPreStartState.active) && (
-                    <span
-                      className={`ml-0.5 text-[10px] font-mono ${
-                        isActive ? 'text-[var(--dn-accent-fg)]' : 'text-[var(--dn-data-text)]'
-                      }`}
-                    >
-                      •
-                    </span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span className="relative z-10 inline-flex items-center gap-2">
+                    {tab.icon}
+                    {tab.label}
+                    {tab.id === 'stopwatch' && (swRunning || swPreStartState.active) && (
+                      <span
+                        className={`ml-0.5 text-[10px] font-mono ${
+                          isActive ? 'text-[var(--dn-accent-fg)]' : 'text-[var(--dn-data-text)]'
+                        }`}
+                      >
+                        •
+                      </span>
+                    )}
+                    {tab.id === 'timers' && (hasRunningTimer || timerPreStartState.active) && (
+                      <span
+                        className={`ml-0.5 text-[10px] font-mono ${
+                          isActive ? 'text-[var(--dn-accent-fg)]' : 'text-[var(--dn-data-text)]'
+                        }`}
+                      >
+                        •
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </motion.div>
+        </LayoutGroup>
 
         <div className="flex items-center gap-2">
           {activeTab === 'clock' && (
-            <div
-              role="radiogroup"
-              aria-label="Clock time format"
-              className="ld-liquid-segmented ld-frosted-segmented inline-flex rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-0.5"
-            >
-              {(['12h', '24h'] as const).map((fmt) => {
-                const isSelected = settings.timeFormat === fmt;
-                return (
-                  <button
-                    key={fmt}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => onUpdateSettings({ timeFormat: fmt })}
-                    className={`relative rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isSelected
-                        ? 'text-[var(--dn-data-fg)]'
-                        : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
-                    }`}
-                  >
-                    {isSelected && (
-                      <span
-                        className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--dn-data)] transition-opacity duration-150"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="relative z-10">{fmt}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <LayoutGroup id="clock-time-fmt">
+              <div
+                role="radiogroup"
+                aria-label="Clock time format"
+                className="ld-liquid-segmented ld-frosted-segmented inline-flex rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-0.5"
+              >
+                {(['12h', '24h'] as const).map((fmt) => {
+                  const isSelected = settings.timeFormat === fmt;
+                  return (
+                    <button
+                      key={fmt}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => onUpdateSettings({ timeFormat: fmt })}
+                      className={`relative rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isSelected
+                          ? 'text-[var(--dn-data-fg)]'
+                          : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
+                      }`}
+                    >
+                      {isSelected && (
+                        <motion.span
+                          layoutId="clock-time-fmt-thumb"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                          className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--dn-data)]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{fmt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           )}
           {(activeTab === 'clock' || activeTab === 'stopwatch' || (activeTab === 'timers' && selectedTimer)) && (
             <button
@@ -1503,11 +1569,12 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
         </div>
       )}
 
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
-          initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+          exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
         >
       {/* LIVE DIGITAL CLOCK TAB */}
       {activeTab === 'clock' && (
@@ -1708,7 +1775,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                             {dayLabel}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="capitalize">{alarm.sound}</span>
+                          <span>{getAlarmSoundLabel(alarm.sound, settings.customSoundName)}</span>
                           {alarm.snoozeMinutes > 0 && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -2308,52 +2375,58 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 {/* View mode toggle & Global Pause/Resume All, Reset All, New Timer bar */}
                 <div className="dn-glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <div
-                      role="radiogroup"
-                      aria-label="Timer widget view"
-                      className="inline-flex rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-0.5"
-                    >
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={timerViewMode === 'selected'}
-                        onClick={() => handleTimerViewChange('selected')}
-                        className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          timerViewMode === 'selected'
-                            ? 'text-[var(--dn-data-fg)]'
-                            : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
-                        }`}
+                    <LayoutGroup id="clock-timer-view">
+                      <div
+                        role="radiogroup"
+                        aria-label="Timer widget view"
+                        className="ld-liquid-segmented ld-frosted-segmented inline-flex rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-alt)] p-0.5"
                       >
-                        {timerViewMode === 'selected' && (
-                          <span
-                            className="absolute inset-0 rounded-lg bg-[var(--dn-data)] transition-opacity duration-150"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <SquareDot className="relative z-10 h-3.5 w-3.5" />
-                        <span className="relative z-10">Selected Timer</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={timerViewMode === 'all'}
-                        onClick={() => handleTimerViewChange('all')}
-                        className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          timerViewMode === 'all'
-                            ? 'text-[var(--dn-data-fg)]'
-                            : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
-                        }`}
-                      >
-                        {timerViewMode === 'all' && (
-                          <span
-                            className="absolute inset-0 rounded-lg bg-[var(--dn-data)] transition-opacity duration-150"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <LayoutGrid className="relative z-10 h-3.5 w-3.5" />
-                        <span className="relative z-10">All Timers</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={timerViewMode === 'selected'}
+                          onClick={() => handleTimerViewChange('selected')}
+                          className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            timerViewMode === 'selected'
+                              ? 'text-[var(--dn-data-fg)]'
+                              : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
+                          }`}
+                        >
+                          {timerViewMode === 'selected' && (
+                            <motion.span
+                              layoutId="clock-timer-view-thumb"
+                              transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                              className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--dn-data)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <SquareDot className="relative z-10 h-3.5 w-3.5" />
+                          <span className="relative z-10">Selected Timer</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={timerViewMode === 'all'}
+                          onClick={() => handleTimerViewChange('all')}
+                          className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            timerViewMode === 'all'
+                              ? 'text-[var(--dn-data-fg)]'
+                              : 'text-[var(--dn-muted)] hover:text-[var(--dn-text)]'
+                          }`}
+                        >
+                          {timerViewMode === 'all' && (
+                            <motion.span
+                              layoutId="clock-timer-view-thumb"
+                              transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                              className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--dn-data)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <LayoutGrid className="relative z-10 h-3.5 w-3.5" />
+                          <span className="relative z-10">All Timers</span>
+                        </button>
+                      </div>
+                    </LayoutGroup>
 
                     <span className="text-xs text-[var(--dn-subtle)] tabular-nums">
                       {runningCount} running · {pausedCount} paused · {timers.length} total
@@ -2415,12 +2488,14 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 </div>
 
                 <div className="relative">
+                  <AnimatePresence mode="wait" initial={false}>
                     {timerViewMode === 'selected' ? (
                       <motion.div
                         key="clock-timers-selected"
-                        initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
+                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0.92, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, transition: VIEW_EXIT_TRANSITION }}
+                        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                         className="w-full grid grid-cols-1 gap-6 lg:grid-cols-12"
                       >
                         {selectedTimer && (
@@ -2475,9 +2550,10 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     ) : (
                       <motion.div
                         key="clock-timers-all"
-                        initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
+                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0.92, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, transition: VIEW_EXIT_TRANSITION }}
+                        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                         className="w-full grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
                       >
                         {timers.map((t) => (
@@ -2507,6 +2583,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                         ))}
                       </motion.div>
                     )}
+                  </AnimatePresence>
                 </div>
               </div>
             );
@@ -2514,6 +2591,7 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
         </div>
       )}
         </motion.div>
+      </AnimatePresence>
 
       {/* ALARM MODAL — Horizontal Desktop Layout with Scrolling Drum Picker */}
       {showAlarmModal && (() => {
@@ -2684,12 +2762,17 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                   <label className="block text-xs font-semibold text-[var(--dn-text-strong)]">
                     Alarm Sound
                   </label>
-                  <div className="flex gap-2">
+                  <div ref={alarmSoundPreview.containerRef} className="flex gap-2">
                     <select
-                      value={alarmForm.sound}
-                      onChange={(e) =>
-                        setAlarmForm((p) => ({ ...p, sound: e.target.value as AlarmSoundId }))
-                      }
+                      value={normalizeAlarmSoundId(
+                        alarmForm.sound,
+                        Boolean(settings.customSoundDataUrl)
+                      )}
+                      onChange={(e) => {
+                        const nextSoundId = e.target.value as AlarmSoundId;
+                        setAlarmForm((p) => ({ ...p, sound: nextSoundId }));
+                        alarmSoundPreview.previewSelectedSound(nextSoundId);
+                      }}
                       className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-xs text-[var(--dn-text)] focus:border-[var(--dn-data)] focus:outline-none"
                     >
                       {BUILTIN_SOUNDS.map((s) => (
@@ -2705,18 +2788,21 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                     </select>
                     <button
                       type="button"
-                      onClick={() => {
-                        unlockAudio();
-                        playSoundOnce(alarmForm.sound, settings.customSoundDataUrl, {
-                          force: true,
-                          volume: settings.soundVolume,
-                        });
-                      }}
-                      className="rounded-xl border border-[var(--dn-data-border)] bg-[var(--dn-data-soft)] px-3 text-[var(--dn-data-text)] hover:opacity-90 cursor-pointer shrink-0"
-                      title="Preview sound"
-                      aria-label="Preview alarm sound"
+                      onClick={alarmSoundPreview.togglePreview}
+                      aria-pressed={alarmSoundPreview.isPlaying}
+                      aria-label={alarmSoundPreview.isPlaying ? 'Stop alarm sound preview' : 'Preview alarm sound'}
+                      title={alarmSoundPreview.isPlaying ? 'Stop preview' : 'Preview sound'}
+                      className={`flex w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                        alarmSoundPreview.isPlaying
+                          ? 'border-[var(--dn-data)] bg-[var(--dn-data)] text-[var(--dn-data-fg)]'
+                          : 'border-[var(--dn-data-border)] bg-[var(--dn-data-soft)] text-[var(--dn-data-text)] hover:opacity-90'
+                      }`}
                     >
-                      <Volume2 className="h-4 w-4" />
+                      {alarmSoundPreview.isPlaying ? (
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                      ) : (
+                        <Play className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
                   <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--dn-data-text)] hover:underline cursor-pointer pt-0.5">
@@ -2925,12 +3011,17 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
               <label className="block text-xs font-semibold text-[var(--dn-text-strong)]">
                 Completion Sound
               </label>
-              <div className="flex gap-2">
+              <div ref={timerSoundPreview.containerRef} className="flex gap-2">
                 <select
-                  value={timerForm.sound}
-                  onChange={(e) =>
-                    setTimerForm((p) => ({ ...p, sound: e.target.value as AlarmSoundId }))
-                  }
+                  value={normalizeAlarmSoundId(
+                    timerForm.sound,
+                    Boolean(settings.customSoundDataUrl)
+                  )}
+                  onChange={(e) => {
+                    const nextSoundId = e.target.value as AlarmSoundId;
+                    setTimerForm((p) => ({ ...p, sound: nextSoundId }));
+                    timerSoundPreview.previewSelectedSound(nextSoundId);
+                  }}
                   className="w-full rounded-xl border border-[var(--dn-input-border)] bg-[var(--dn-input-bg)] px-3 py-2 text-xs text-[var(--dn-text)] focus:border-[var(--dn-data)] focus:outline-none"
                 >
                   {BUILTIN_SOUNDS.map((s) => (
@@ -2944,18 +3035,21 @@ export const ClockModule: React.FC<ClockModuleProps> = React.memo(({
                 </select>
                 <button
                   type="button"
-                  onClick={() => {
-                    unlockAudio();
-                    playSoundOnce(timerForm.sound, settings.customSoundDataUrl, {
-                      force: true,
-                      volume: settings.soundVolume,
-                    });
-                  }}
-                  className="rounded-xl border border-[var(--dn-data-border)] bg-[var(--dn-data-soft)] px-3 text-[var(--dn-data-text)] hover:opacity-90 cursor-pointer shrink-0"
-                  title="Preview sound"
-                  aria-label="Preview timer sound"
+                  onClick={timerSoundPreview.togglePreview}
+                  aria-pressed={timerSoundPreview.isPlaying}
+                  aria-label={timerSoundPreview.isPlaying ? 'Stop timer sound preview' : 'Preview timer sound'}
+                  title={timerSoundPreview.isPlaying ? 'Stop preview' : 'Preview sound'}
+                  className={`flex w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                    timerSoundPreview.isPlaying
+                      ? 'border-[var(--dn-data)] bg-[var(--dn-data)] text-[var(--dn-data-fg)]'
+                      : 'border-[var(--dn-data-border)] bg-[var(--dn-data-soft)] text-[var(--dn-data-text)] hover:opacity-90'
+                  }`}
                 >
-                  <Volume2 className="h-4 w-4" />
+                  {timerSoundPreview.isPlaying ? (
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
                 </button>
               </div>
               <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--dn-data-text)] hover:underline cursor-pointer pt-0.5">

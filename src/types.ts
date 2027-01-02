@@ -145,7 +145,7 @@ export const DEFAULT_DARK_COLOR_PALETTE: CustomColorPalette = {
   topbarBackground: '#0E1117',
   surfaceCard: '#131720',
   accentPrimary: '#F59E0B',
-  accentSecondary: '#38BDF8',
+  accentSecondary: '#F59E0B',
   accentHighlight: '#F97316',
   textPrimary: '#F3F4F6',
   textSecondary: '#9CA3AF',
@@ -171,7 +171,17 @@ export type TimeFormat = '12h' | '24h';
 
 export type DateFormatOption = 'MMM D, YYYY' | 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD';
 
-export type AlarmSoundId = 'chime' | 'bell' | 'digital' | 'gentle' | 'pulse' | 'custom';
+export type BuiltInAlarmSoundId =
+  | 'classic-short-alarm'
+  | 'classic-alarm'
+  | 'morning-clock-alarm'
+  | 'digital-clock-alarm-buzzer'
+  | 'vintage-warning-alarm'
+  | 'facility-alarm'
+  | 'sound-alert-in-hall'
+  | 'slot-machine-payout-alarm';
+
+export type AlarmSoundId = BuiltInAlarmSoundId | 'custom';
 
 export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
 
@@ -239,8 +249,6 @@ export interface CalendarEvent {
   lastSyncedUpdatedAt?: string;
   syncVersion?: number;
   originDeviceId?: string;
-  isNationalEvent?: boolean;
-  nationalSourceLabel?: string;
 }
 
 export interface EventOccurrence {
@@ -345,7 +353,6 @@ export interface AppSettings {
   lifeVision?: string;
   notesAutoSaveSeconds: number; // default 15 seconds
   notesAutoCorrectEnabled: boolean; // browser/OS autocorrect & spellcheck
-  showNationalEvents: boolean; // default false (OFF)
   dashboardWidgets: DashboardWidgetConfig[];
   customTimerPresets?: CustomTimerPreset[];
   customEventCategories?: string[];
@@ -1174,7 +1181,7 @@ export function getDefaultSettings(): AppSettings {
     notificationsEnabled: true,
     vibrationEnabled: true,
     keepScreenAwake: true,
-    defaultAlarmSound: 'chime',
+    defaultAlarmSound: 'classic-alarm',
     customSoundName: null,
     customSoundDataUrl: null,
     soundEnabled: true,
@@ -1215,7 +1222,6 @@ export function getDefaultSettings(): AppSettings {
     lifeVision: '',
     notesAutoSaveSeconds: 15,
     notesAutoCorrectEnabled: true,
-    showNationalEvents: false,
     dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
     customTimerPresets: [],
     customEventCategories: [],

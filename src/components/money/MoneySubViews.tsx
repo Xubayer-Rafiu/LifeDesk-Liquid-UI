@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Calendar as CalendarIcon,
@@ -46,7 +46,7 @@ import {
 } from '../../lib/finance';
 import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { BUTTON_TAP } from '../../lib/motion';
+import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
 
 const ACCOUNT_TYPE_LABELS: Record<FinanceAccountType, string> = {
   cash: 'Cash',
@@ -590,7 +590,7 @@ export const BudgetsView: React.FC<BudgetsViewProps> = ({
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)]">
           <div
-            className={`h-full rounded-full transition-all ${barColor}`}
+            className={`h-full rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${barColor}`}
             style={{ width: `${Math.min(100, pct)}%` }}
           />
         </div>
@@ -1044,7 +1044,7 @@ export const SavingsGoalsView: React.FC<SavingsGoalsViewProps> = ({
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)]">
                     <div
-                      className="h-full rounded-full transition-all"
+                      className="h-full rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         width: `${Math.min(100, pct)}%`,
                         backgroundColor: g.color || 'var(--color-success)',
@@ -1340,6 +1340,7 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
   onDeleteRule,
   onMarkPaid,
 }) => {
+  const prefersReduced = useReducedMotion();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<FinanceRecurring | null>(null);
 
@@ -1592,29 +1593,42 @@ export const RecurringBillsView: React.FC<RecurringBillsViewProps> = ({
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="ld-frosted-segmented grid grid-cols-2 gap-1 rounded-lg border border-transparent bg-[var(--surface-elevated)] p-1">
-            {(['expense', 'income'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  setType(t);
-                  setCategory(
-                    t === 'income'
-                      ? incomeCategories[0] || 'Other Income'
-                      : expenseCategories[0] || 'Other'
-                  );
-                }}
-                className={`rounded-md py-1.5 text-xs font-medium capitalize cursor-pointer ${
-                  type === t
-                    ? 'ld-frosted-thumb bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <LayoutGroup id="recurring-type-switch">
+            <div className="ld-frosted-segmented grid grid-cols-2 gap-1 rounded-lg border border-transparent bg-[var(--surface-elevated)] p-1">
+              {(['expense', 'income'] as const).map((t) => {
+                const active = type === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      setType(t);
+                      setCategory(
+                        t === 'income'
+                          ? incomeCategories[0] || 'Other Income'
+                          : expenseCategories[0] || 'Other'
+                      );
+                    }}
+                    className={`relative rounded-md py-1.5 text-xs font-medium capitalize cursor-pointer transition-colors ${
+                      active
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="recurring-type-thumb"
+                        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                        className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-sm"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{t}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
           <div>
             <label className="block text-xs font-medium text-[var(--text-strong)] mb-1">
               Title

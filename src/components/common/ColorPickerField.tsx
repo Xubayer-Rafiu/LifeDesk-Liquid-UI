@@ -458,7 +458,7 @@ export const ColorPickerField: React.FC<ColorPickerFieldProps> = React.memo(({
       aria-haspopup="dialog"
       title={`Custom color (${activeHex})`}
       style={isInlineSwatchTrigger ? { backgroundColor: activeHex } : undefined}
-      className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center transition-all focus:outline-none ${
+      className={`relative inline-flex shrink-0 cursor-pointer items-center justify-center transition-[transform,border-color,box-shadow] duration-150 focus:outline-none ${
         triggerLabel
           ? 'h-9 gap-2 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--focus-ring)] focus:border-[var(--focus-ring)]'
           : isInlineSwatchTrigger

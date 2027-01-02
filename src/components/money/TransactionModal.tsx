@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { Check, Edit3, Paperclip, Plus, Trash2, X } from 'lucide-react';
 import {
   CurrencyCode,
@@ -10,9 +10,15 @@ import {
   INCOME_CATEGORIES,
 } from '../../types';
 import { generateId } from '../../lib/db';
-import { CURRENCY_META, todayISO } from '../../lib/finance';
+import {
+  ALL_ACCOUNTS_SCOPE_ID,
+  CURRENCY_META,
+  getAllAccountsCurrency,
+  isAllAccountsScope,
+  todayISO,
+} from '../../lib/finance';
 import { MotionModal } from '../common/MotionModal';
-import { BUTTON_TAP } from '../../lib/motion';
+import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
 
 interface TransactionModalProps {
   open: boolean;
@@ -55,6 +61,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const prefersReduced = useReducedMotion();
   const [type, setType] = useState<FinanceTransactionType>(initialType);
   const [amount, setAmount] = useState('');
   const [adjustmentDirection, setAdjustmentDirection] = useState<'add' | 'subtract'>('add');
@@ -122,6 +129,22 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
   }, [open, editingTx, initialType, accounts, incomeCategories, expenseCategories]);
 
+  useEffect(() => {
+    if (!open) return;
+    if (type === 'transfer' && isAllAccountsScope(accountId)) {
+      const firstId = accounts[0]?.id || '';
+      setAccountId(firstId);
+      setToAccountId(accounts.find((a) => a.id !== firstId)?.id || '');
+      return;
+    }
+    if (!isAllAccountsScope(accountId) && (!accountId || !accounts.some((a) => a.id === accountId))) {
+      setAccountId(accounts[0]?.id || '');
+    }
+    if (type === 'transfer' && toAccountId && !accounts.some((a) => a.id === toAccountId)) {
+      setToAccountId(accounts.find((a) => a.id !== accountId)?.id || '');
+    }
+  }, [open, accounts, type, accountId, toAccountId]);
+
   const baseCategories =
     type === 'income'
       ? incomeCategories
@@ -135,8 +158,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       ? [category, ...baseCategories]
       : baseCategories;
 
-  const selectedAccount = accounts.find((a) => a.id === accountId);
-  const currency: CurrencyCode = selectedAccount?.currency || defaultCurrency;
+  const isAllAccountsSelected = type !== 'transfer' && isAllAccountsScope(accountId);
+  const selectedAccount = isAllAccountsSelected ? undefined : accounts.find((a) => a.id === accountId);
+  const currency: CurrencyCode = isAllAccountsSelected
+    ? getAllAccountsCurrency(accounts, defaultCurrency)
+    : selectedAccount?.currency || defaultCurrency;
 
   const handleAttachment = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -164,13 +190,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setError('Enter an amount greater than 0.');
       return;
     }
-    if (!accountId) {
+    if (accounts.length === 0 || !accountId) {
       setError('Create or select a financial account first.');
       return;
     }
+    if (type !== 'transfer' && !isAllAccountsScope(accountId) && !accounts.some((a) => a.id === accountId)) {
+      setError('Selected account is no longer available. Choose an active account.');
+      return;
+    }
     if (type === 'transfer') {
-      if (!toAccountId || toAccountId === accountId) {
-        setError('Select a different destination account for the transfer.');
+      if (isAllAccountsScope(accountId) || !toAccountId || toAccountId === accountId) {
+        setError('Select two different individual accounts for the transfer.');
         return;
       }
     }
@@ -232,33 +262,51 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         </div>
 
         {/* Type Selector */}
-        <div className="flex flex-wrap gap-1 rounded-lg bg-[var(--surface-elevated)] p-1">
-          {TX_TYPES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setType(t.id);
-                setCategory(
-                  t.id === 'income'
-                    ? incomeCategories[0] || 'Other Income'
-                    : t.id === 'transfer'
-                    ? 'Transfer'
-                    : t.id === 'adjustment'
-                    ? 'Balance Adjustment'
-                    : expenseCategories[0] || 'Other'
-                );
-              }}
-              className={`flex-1 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                type === t.id
-                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] shadow-sm'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <LayoutGroup id="tx-modal-type">
+          <div className="ld-frosted-segmented flex flex-wrap gap-1 rounded-lg bg-[var(--surface-elevated)] p-1">
+            {TX_TYPES.map((t) => {
+              const active = type === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setType(t.id);
+                    if (t.id === 'transfer' && isAllAccountsScope(accountId)) {
+                      const firstId = accounts[0]?.id || '';
+                      setAccountId(firstId);
+                      setToAccountId(accounts.find((a) => a.id !== firstId)?.id || '');
+                    }
+                    setCategory(
+                      t.id === 'income'
+                        ? incomeCategories[0] || 'Other Income'
+                        : t.id === 'transfer'
+                        ? 'Transfer'
+                        : t.id === 'adjustment'
+                        ? 'Balance Adjustment'
+                        : expenseCategories[0] || 'Other'
+                    );
+                  }}
+                  className={`relative flex-1 rounded-md px-2 py-1.5 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="tx-modal-type-thumb"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      className="ld-frosted-thumb absolute inset-0 rounded-md bg-[var(--surface-card)] shadow-sm"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
 
         {error && (
           <div className="rounded-lg border border-[var(--color-error-border)] bg-[var(--color-error-soft)] px-3 py-2 text-xs text-[var(--color-error-text)]">
@@ -396,12 +444,22 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               onChange={(e) => setAccountId(e.target.value)}
               className="w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-3 py-2 text-xs text-[var(--text-primary)]"
             >
+              {type !== 'transfer' && accounts.length > 0 && (
+                <option value={ALL_ACCOUNTS_SCOPE_ID}>
+                  All Accounts ({accounts.length} {accounts.length === 1 ? 'account' : 'accounts'})
+                </option>
+              )}
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name} ({a.currency})
                 </option>
               ))}
             </select>
+            {isAllAccountsSelected && (
+              <p className="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
+                Represents all {accounts.length} current {accounts.length === 1 ? 'account' : 'accounts'} ({accounts.map((a) => a.name).join(', ')})
+              </p>
+            )}
           </div>
 
           {type === 'transfer' && (
@@ -644,7 +702,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             Cancel
           </button>
           <motion.button
-            whileTap={BUTTON_TAP}
+            whileTap={prefersReduced ? undefined : BUTTON_TAP}
             type="submit"
             className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
           >

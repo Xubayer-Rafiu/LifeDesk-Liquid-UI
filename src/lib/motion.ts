@@ -14,6 +14,20 @@ export const SPRING_CONTROL: Transition = {
   mass: 1,
 };
 
+export const SPRING_NAV: Transition = {
+  type: 'spring',
+  stiffness: 430,
+  damping: 41,
+  mass: 1,
+};
+
+export const SPRING_POPOVER: Transition = {
+  type: 'spring',
+  stiffness: 420,
+  damping: 38,
+  mass: 0.9,
+};
+
 export const SPRING_SNAPPY: Transition = {
   type: 'spring',
   stiffness: 380,
@@ -37,23 +51,43 @@ export const SPRING_LAYOUT: Transition = {
 
 export const SPRING_SHEET: Transition = {
   type: 'spring',
-  stiffness: 320,
+  stiffness: 340,
   damping: 36,
-  mass: 1,
+  mass: 0.95,
+};
+
+export const MICRO_TRANSITION: Transition = {
+  duration: 0.14,
+  ease: EASE_APPLE,
 };
 
 export const PAGE_TRANSITION: Transition = {
-  duration: 0.32,
+  duration: 0.3,
+  ease: EASE_APPLE,
+};
+
+export const SECTION_ENTER_TRANSITION: Transition = {
+  duration: 0.24,
+  ease: EASE_APPLE,
+};
+
+export const SECTION_EXIT_TRANSITION: Transition = {
+  duration: 0.09,
   ease: EASE_APPLE,
 };
 
 export const VIEW_TRANSITION: Transition = {
-  duration: 0.28,
+  duration: 0.24,
+  ease: EASE_APPLE,
+};
+
+export const VIEW_EXIT_TRANSITION: Transition = {
+  duration: 0.1,
   ease: EASE_APPLE,
 };
 
 export const BACKDROP_TRANSITION: Transition = {
-  duration: 0.24,
+  duration: 0.22,
   ease: EASE_APPLE,
 };
 
@@ -67,6 +101,12 @@ export const PANEL_VARIANTS = {
   initial: { opacity: 0, y: 4 },
   animate: { opacity: 1, y: 0 },
   exit: { opacity: 0, y: -3 },
+};
+
+export const POPOVER_VARIANTS = {
+  initial: { opacity: 0, y: -4, scale: 0.97 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -3, scale: 0.985 },
 };
 
 export const CARD_STAGGER = {
@@ -84,7 +124,7 @@ export const CARD_ITEM = {
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.32, ease: EASE_APPLE },
+    transition: { duration: 0.3, ease: EASE_APPLE },
   },
 };
 

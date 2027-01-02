@@ -147,8 +147,7 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
+            <div
               onClick={
                 isTabsSingle
                   ? undefined
@@ -159,13 +158,22 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
               }`}
             >
               {!isTabsSingle && (
-                <span className="mt-0.5 shrink-0 text-[var(--text-secondary)]">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    subjectActionsRef.current.onToggleSubjectExpanded(subject.id, !expanded);
+                  }}
+                  aria-expanded={expanded}
+                  aria-label={`${expanded ? 'Collapse' : 'Expand'} ${subject.name}`}
+                  className="mt-0.5 shrink-0 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] cursor-pointer"
+                >
                   {expanded ? (
                     <ChevronDown className="h-4 w-4" />
                   ) : (
                     <ChevronRight className="h-4 w-4" />
                   )}
-                </span>
+                </button>
               )}
               <span
                 className="mt-1.5 h-3 w-3 rounded-full shrink-0"
@@ -208,7 +216,7 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
                   )}
                 </div>
               </div>
-            </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
@@ -247,7 +255,7 @@ const StudySubjectCardInner: React.FC<StudySubjectCardProps> = ({
         <div className="flex items-center gap-2">
           <div className="flex-1 h-1.5 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
             <div
-              className="h-full rounded-full transition-all"
+              className="h-full rounded-full transition-[width] duration-200"
               style={{ width: `${stats.percent}%`, backgroundColor: subject.color }}
             />
           </div>

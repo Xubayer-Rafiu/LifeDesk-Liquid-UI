@@ -268,279 +268,319 @@ export const BackupPanel: React.FC<BackupPanelProps> = React.memo(({
   };
 
   return (
-    <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
+    <section className="ld-frosted-surface h-full flex flex-col gap-3 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <HardDrive className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Local Backup, ZIP Archives & Recovery
+          <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+            Local Backup, ZIP Archives &amp; Recovery
           </h2>
         </div>
         {storageInfo && (
-          <span className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)]">
+          <span className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)] shrink-0">
             {formatBytes(storageInfo.usageBytes)} used · {storageInfo.persisted ? 'Persistent' : 'Standard'}
           </span>
         )}
       </div>
 
       {/* Honest Cloud Backup Status */}
-      <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+      <div className="flex items-start gap-2 rounded-lg border border-[var(--border-muted)]/70 bg-[var(--input-background)]/45 px-2.5 py-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
         <CloudOff className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] mt-0.5" />
         <p>
           <strong className="font-medium text-[var(--text-primary)]">
             Local-only mode:
           </strong>{' '}
-          Automatic cloud backups are disabled because Firebase setup was declined. Local backups, ZIP archives, selective restores, and recovery snapshots stay 100% functional offline.
+          Automatic cloud backups are disabled. Local JSON/ZIP backups, selective restores, and recovery snapshots stay fully functional offline.
         </p>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex flex-wrap gap-2">
-        <motion.button
-          whileTap={BUTTON_TAP}
-          type="button"
-          onClick={() => void handleExportJSON()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Full Backup (JSON)
-        </motion.button>
-
-        <motion.button
-          whileTap={BUTTON_TAP}
-          type="button"
-          disabled={exportingZip}
-          onClick={() => void handleExportZIP()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-        >
-          <Archive className="h-3.5 w-3.5" />
-          {exportingZip ? 'Building ZIP…' : 'Download ZIP Backup'}
-        </motion.button>
-
-        <motion.button
-          whileTap={BUTTON_TAP}
-          type="button"
-          disabled={exportingZip}
-          onClick={() => {
-            setExportPassphrase('');
-            setEncryptModalOpen(true);
-          }}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-        >
-          <Lock className="h-3.5 w-3.5" />
-          Encrypted Backup
-        </motion.button>
-
-        <motion.button
-          whileTap={BUTTON_TAP}
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
-        >
-          <Upload className="h-3.5 w-3.5" />
-          Restore / Selective Import (.json / .zip)
-        </motion.button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,.zip,application/json,application/zip"
-          onChange={(e) => void handleFileSelected(e)}
-          className="sr-only"
-        />
-
-        <button
-          type="button"
-          disabled={notes.length === 0}
-          onClick={() => exportAllNotesBackup(notes)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-40"
-        >
-          Notes JSON
-        </button>
-
-        <button
-          type="button"
-          disabled={events.length === 0}
-          onClick={() =>
-            downloadTextFile(
-              `lifedesk-calendar-${new Date().toISOString().slice(0, 10)}.ics`,
-              exportEventsToICS(events),
-              'text/calendar;charset=utf-8'
-            )
-          }
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-40"
-        >
-          Calendar .ics
-        </button>
-      </div>
-
-      {/* Auto-Snapshot & Storage Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-muted)]/70 pt-3.5 text-xs">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-[var(--text-strong)]">
-            Last exported backup:{' '}
-            <strong className="font-mono tabular-nums font-medium text-[var(--text-primary)]">
-              {settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString() : 'Never'}
-            </strong>
-          </span>
-          <div className="flex items-center gap-2">
-            <label className="text-[11px] text-[var(--text-secondary)]">Auto local snapshot:</label>
-            <select
-              value={settings.localSnapshotFrequency}
-              onChange={(e) => {
-                const freq = e.target.value as AppSettings['localSnapshotFrequency'];
-                onUpdateSettings({
-                  localSnapshotFrequency: freq,
-                  autoLocalSnapshotEnabled: freq !== 'manual',
-                });
-              }}
-              className="h-8 rounded-md border border-[var(--input-border)] bg-[var(--app-background)] px-2 text-[11px] text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
-            >
-              <option value="daily">Daily</option>
-              <option value="hourly">Hourly</option>
-              <option value="manual">Manual only</option>
-            </select>
-          </div>
+      {/* A. Create Backup */}
+      <div className="rounded-lg border border-[var(--border-muted)]/80 bg-[var(--input-background)]/35 p-3 space-y-2.5">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+            A. Create Backup
+          </p>
+          <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+            Exports notes, folders, events, alarms, timers, Money Management, wallpapers, habits, study data, and optional preferences.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {storageInfo && !storageInfo.persisted && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <motion.button
+            whileTap={BUTTON_TAP}
+            type="button"
+            onClick={() => void handleExportJSON()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Full Backup (JSON)
+          </motion.button>
+
+          <button
+            type="button"
+            disabled={notes.length === 0}
+            onClick={() => exportAllNotesBackup(notes)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)]/60 px-2.5 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer disabled:opacity-40"
+          >
+            Notes JSON
+          </button>
+
+          <button
+            type="button"
+            disabled={events.length === 0}
+            onClick={() =>
+              downloadTextFile(
+                `lifedesk-calendar-${new Date().toISOString().slice(0, 10)}.ics`,
+                exportEventsToICS(events),
+                'text/calendar;charset=utf-8'
+              )
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)]/60 px-2.5 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer disabled:opacity-40"
+          >
+            Calendar .ics
+          </button>
+        </div>
+
+        {/* Auto-Snapshot & Storage Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-[var(--border-muted)]/60 pt-2.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="text-[var(--text-secondary)]">
+              Last export:{' '}
+              <strong className="font-mono tabular-nums font-medium text-[var(--text-primary)]">
+                {settings.lastBackupAt ? new Date(settings.lastBackupAt).toLocaleString() : 'Never'}
+              </strong>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="auto-snapshot-freq" className="text-[var(--text-secondary)]">
+                Auto snapshot:
+              </label>
+              <select
+                id="auto-snapshot-freq"
+                value={settings.localSnapshotFrequency}
+                onChange={(e) => {
+                  const freq = e.target.value as AppSettings['localSnapshotFrequency'];
+                  onUpdateSettings({
+                    localSnapshotFrequency: freq,
+                    autoLocalSnapshotEnabled: freq !== 'manual',
+                  });
+                }}
+                className="h-7 rounded-md border border-[var(--input-border)] bg-[var(--app-background)] px-2 text-[11px] text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+              >
+                <option value="daily">Daily</option>
+                <option value="hourly">Hourly</option>
+                <option value="manual">Manual only</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {storageInfo && !storageInfo.persisted && (
+              <button
+                type="button"
+                onClick={() => void handleRequestPersistent()}
+                className="inline-flex items-center gap-1 text-[var(--accent-secondary)] font-medium hover:underline cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Request Persistent Storage
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => void handleRequestPersistent()}
-              className="inline-flex items-center gap-1 text-[var(--accent-secondary)] font-medium hover:underline cursor-pointer"
+              onClick={() => void handleIntegrityCheck()}
+              className="text-[var(--text-strong)] font-medium hover:underline cursor-pointer"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Request Persistent Storage
+              Check Integrity
             </button>
-          )}
-          <button
+          </div>
+        </div>
+
+        {integrityReport && (
+          <div className="rounded-lg border border-[var(--border-muted)] bg-[var(--input-background)] p-2.5 text-[11px] text-[var(--text-strong)] space-y-1">
+            <p className="font-medium text-[var(--text-primary)]">
+              Integrity check ({new Date(integrityReport.checkedAt).toLocaleTimeString()}):{' '}
+              {integrityReport.ok ? 'All records healthy' : `${integrityReport.repairedCount} repaired`}
+            </p>
+            <p className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)]">
+              {integrityReport.counts.notes} notes · {integrityReport.counts.folders} folders ·{' '}
+              {integrityReport.counts.events} events · {integrityReport.counts.alarms} alarms ·{' '}
+              {integrityReport.counts.timers} timers
+            </p>
+            {integrityReport.issues.length > 0 && (
+              <ul className="list-disc list-inside text-[11px] text-[var(--accent-highlight-text)]">
+                {integrityReport.issues.map((issue, i) => (
+                  <li key={i}>{issue}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* B. ZIP Archives */}
+      <div className="rounded-lg border border-[var(--border-muted)]/80 bg-[var(--input-background)]/35 p-3 space-y-2">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+            B. ZIP Archives
+          </p>
+          <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+            Portable archive bundling Markdown, TXT, ICS, Finance CSV/JSON, and full workspace JSON — optionally protected with AES-256-GCM encryption.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <motion.button
+            whileTap={BUTTON_TAP}
             type="button"
-            onClick={() => void handleIntegrityCheck()}
-            className="text-[var(--text-strong)] font-medium hover:underline cursor-pointer"
+            disabled={exportingZip}
+            onClick={() => void handleExportZIP()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer disabled:opacity-50"
           >
-            Check Integrity
-          </button>
+            <Archive className="h-3.5 w-3.5" />
+            {exportingZip ? 'Building ZIP…' : 'Download ZIP Backup'}
+          </motion.button>
+
+          <motion.button
+            whileTap={BUTTON_TAP}
+            type="button"
+            disabled={exportingZip}
+            onClick={() => {
+              setExportPassphrase('');
+              setEncryptModalOpen(true);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer disabled:opacity-50"
+          >
+            <Lock className="h-3.5 w-3.5" />
+            Encrypted Backup
+          </motion.button>
         </div>
       </div>
 
-      {integrityReport && (
-        <div className="rounded-lg border border-[var(--border-muted)] bg-[var(--input-background)] p-3 text-xs text-[var(--text-strong)] space-y-1">
-          <p className="font-medium text-[var(--text-primary)]">
-            Integrity check ({new Date(integrityReport.checkedAt).toLocaleTimeString()}):{' '}
-            {integrityReport.ok ? 'All records healthy' : `${integrityReport.repairedCount} repaired`}
+      {/* C. Restore & Recovery */}
+      <div className="rounded-lg border border-[var(--border-muted)]/80 bg-[var(--input-background)]/35 p-3 space-y-2.5 flex-1 flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+              C. Restore &amp; Recovery
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Merge or replace selected sections from a backup file. A safety snapshot is created first.
+            </p>
+          </div>
+          <motion.button
+            whileTap={BUTTON_TAP}
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer shrink-0"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Restore / Selective Import (.json / .zip)
+          </motion.button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.zip,application/json,application/zip"
+            onChange={(e) => void handleFileSelected(e)}
+            className="sr-only"
+          />
+        </div>
+
+        {/* Local Snapshot History */}
+        <div className="space-y-2 border-t border-[var(--border-muted)]/60 pt-2.5 flex-1 flex flex-col">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
+              <History className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              Local Snapshot History ({snapshots.length})
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCreateSnapshot()}
+              className="text-[11px] font-medium text-[var(--accent-secondary)] hover:underline cursor-pointer"
+            >
+              + Save Snapshot Now
+            </button>
+          </div>
+          <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
+            Captured automatically before restores and clears. The last valid snapshot is protected.
           </p>
-          <p className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)]">
-            {integrityReport.counts.notes} notes · {integrityReport.counts.folders} folders ·{' '}
-            {integrityReport.counts.events} events · {integrityReport.counts.alarms} alarms ·{' '}
-            {integrityReport.counts.timers} timers
-          </p>
-          {integrityReport.issues.length > 0 && (
-            <ul className="list-disc list-inside text-[11px] text-[var(--accent-highlight-text)]">
-              {integrityReport.issues.map((issue, i) => (
-                <li key={i}>{issue}</li>
+
+          {snapshots.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-[var(--border-muted)] p-3 text-center text-[11px] text-[var(--text-secondary)]">
+              No local recovery snapshots saved yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--border-muted)]/70 rounded-lg border border-[var(--border-muted)] bg-[var(--surface-card)]/60 max-h-44 overflow-y-auto">
+              {snapshots.map((snap, idx) => (
+                <div
+                  key={snap.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-[var(--text-primary)] flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono tabular-nums text-[11px]">
+                        {new Date(snap.createdAt).toLocaleString()}
+                      </span>
+                      <span className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--text-strong)] capitalize">
+                        {snap.reason}
+                      </span>
+                      {idx === 0 && snapshots.length === 1 && (
+                        <span className="text-[9px] font-medium text-[var(--color-success-text)]">
+                          Protected
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono tabular-nums text-[10px] text-[var(--text-secondary)]">
+                      {snap.counts.notes} notes · {snap.counts.events} events · {snap.counts.alarms}{' '}
+                      alarms · {snap.counts.timers} timers
+                      {(snap.counts.financeTransactions || 0) > 0
+                        ? ` · ${snap.counts.financeTransactions} finance txns`
+                        : ''}
+                      {(snap.counts.wallpaperAssets || 0) > 0
+                        ? ` · ${snap.counts.wallpaperAssets} wallpapers`
+                        : ''}
+                      {(snap.counts.habits || 0) > 0
+                        ? ` · ${snap.counts.habits} habits`
+                        : ''}
+                      {(snap.counts.studySubjects || 0) > 0 || (snap.counts.studyChapters || 0) > 0
+                        ? ` · ${snap.counts.studySubjects || 0} subjects, ${snap.counts.studyChapters || 0} chapters`
+                        : ''}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelection({ ...DEFAULT_SELECTION, settings: false });
+                        setPendingRestore({
+                          backup: snap.backup,
+                          warnings: [],
+                          sourceLabel: `Snapshot (${new Date(snap.createdAt).toLocaleDateString()})`,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--input-border)] px-2 py-1 text-[10px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Restore
+                    </button>
+                    <button
+                      type="button"
+                      disabled={snapshots.length <= 1}
+                      title={
+                        snapshots.length <= 1
+                          ? 'The last valid backup snapshot cannot be deleted'
+                          : 'Delete snapshot'
+                      }
+                      onClick={() => void handleDeleteSnapshot(snap.id)}
+                      className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                      aria-label="Delete snapshot"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </div>
-      )}
-
-      {/* Local Backup History */}
-      <div className="space-y-2.5 border-t border-[var(--border-muted)]/70 pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-            <History className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-            Local Snapshot History ({snapshots.length})
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleCreateSnapshot()}
-            className="text-xs font-medium text-[var(--accent-secondary)] hover:underline cursor-pointer"
-          >
-            + Save Snapshot Now
-          </button>
-        </div>
-        <p className="text-[11px] text-[var(--text-secondary)]">
-          On-device snapshots are automatically captured before restores and clears. The last valid
-          snapshot is protected and cannot be deleted automatically.
-        </p>
-
-        {snapshots.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[var(--border-muted)] p-4 text-center text-xs text-[var(--text-secondary)]">
-            No local recovery snapshots saved yet.
-          </p>
-        ) : (
-          <div className="divide-y divide-[var(--border-muted)]/70 rounded-lg border border-[var(--border-muted)] max-h-56 overflow-y-auto">
-            {snapshots.map((snap, idx) => (
-              <div
-                key={snap.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-medium text-[var(--text-primary)] flex items-center gap-2">
-                    <span className="font-mono tabular-nums">
-                      {new Date(snap.createdAt).toLocaleString()}
-                    </span>
-                    <span className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-strong)] capitalize">
-                      {snap.reason}
-                    </span>
-                    {idx === 0 && snapshots.length === 1 && (
-                      <span className="text-[10px] font-medium text-[var(--color-success-text)]">
-                        Protected
-                      </span>
-                    )}
-                  </div>
-                  <div className="font-mono tabular-nums text-[11px] text-[var(--text-secondary)]">
-                    {snap.counts.notes} notes · {snap.counts.events} events · {snap.counts.alarms}{' '}
-                    alarms · {snap.counts.timers} timers
-                    {(snap.counts.financeTransactions || 0) > 0
-                      ? ` · ${snap.counts.financeTransactions} finance txns`
-                      : ''}
-                    {(snap.counts.wallpaperAssets || 0) > 0
-                      ? ` · ${snap.counts.wallpaperAssets} wallpapers`
-                      : ''}
-                    {(snap.counts.habits || 0) > 0
-                      ? ` · ${snap.counts.habits} habits`
-                      : ''}
-                    {(snap.counts.studySubjects || 0) > 0 || (snap.counts.studyChapters || 0) > 0
-                      ? ` · ${snap.counts.studySubjects || 0} subjects, ${snap.counts.studyChapters || 0} chapters`
-                      : ''}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelection({ ...DEFAULT_SELECTION, settings: false });
-                      setPendingRestore({
-                        backup: snap.backup,
-                        warnings: [],
-                        sourceLabel: `Snapshot (${new Date(snap.createdAt).toLocaleDateString()})`,
-                      });
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md border border-[var(--input-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    disabled={snapshots.length <= 1}
-                    title={
-                      snapshots.length <= 1
-                        ? 'The last valid backup snapshot cannot be deleted'
-                        : 'Delete snapshot'
-                    }
-                    onClick={() => void handleDeleteSnapshot(snap.id)}
-                    className="rounded-md p-1.5 text-[var(--text-secondary)] hover:bg-[var(--color-error-soft)] hover:text-[var(--color-error-text)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-                    aria-label="Delete snapshot"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Selective Restore / Merge Modal */}

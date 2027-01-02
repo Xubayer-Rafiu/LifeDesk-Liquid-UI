@@ -317,6 +317,13 @@ function normalizeFloatingState(raw, fallbackId, fallbackKind, fallbackLabel) {
     remainingMs,
     baseMs,
     startedAtMs,
+    soundUrl: typeof raw?.soundUrl === 'string' && raw.soundUrl ? raw.soundUrl : undefined,
+    soundEnabled: typeof raw?.soundEnabled === 'boolean' ? raw.soundEnabled : undefined,
+    soundVolume:
+      typeof raw?.soundVolume === 'number' && Number.isFinite(raw.soundVolume)
+        ? Math.max(0, Math.min(1, raw.soundVolume))
+        : undefined,
+    autonomous: !(mainWindow && !mainWindow.isDestroyed()),
     theme: raw?.theme || latestFloatingTheme || undefined,
   };
 }
@@ -732,21 +739,14 @@ function floatingHtml(payload, initialState) {
       var lastBtnMode = '';
       var completedBeepPlayed = Boolean(state.completed);
 
-      function playChime() {
+      function playAutonomousSound() {
         try {
-          var Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return;
-          var ctx = new Ctx();
-          var osc = ctx.createOscillator();
-          var gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, ctx.currentTime);
-          gain.gain.setValueAtTime(0.08, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + 0.6);
+          if (!state.autonomous || state.soundEnabled === false || !state.soundUrl) return;
+          var vol = typeof state.soundVolume === 'number' ? Math.max(0, Math.min(1, state.soundVolume)) : 0.8;
+          if (vol <= 0) return;
+          var audio = new Audio(state.soundUrl);
+          audio.volume = vol;
+          audio.play().catch(function () {});
         } catch (e) {}
       }
 
@@ -775,7 +775,7 @@ function floatingHtml(payload, initialState) {
               state.startedAtMs = null;
               if (!completedBeepPlayed) {
                 completedBeepPlayed = true;
-                playChime();
+                playAutonomousSound();
               }
             }
             disp = fmtHMS(rem);

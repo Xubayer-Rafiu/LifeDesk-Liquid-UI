@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { BACKDROP_TRANSITION, SPRING_SHEET, SPRING_SNAPPY, EASE_APPLE } from '../../lib/motion';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import {
+  BACKDROP_TRANSITION,
+  MICRO_TRANSITION,
+  SPRING_CONTROL,
+  SPRING_SHEET,
+  SPRING_SNAPPY,
+  VIEW_EXIT_TRANSITION,
+  VIEW_TRANSITION,
+} from '../../lib/motion';
 import {
   Cake,
   CalendarCheck,
@@ -10,7 +18,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Flag,
   Pencil,
   Plus,
   Repeat,
@@ -38,15 +45,6 @@ import {
   startOfWeek,
   toLocalDateInputValue,
 } from '../../lib/datetime';
-import {
-  VERIFIED_NATIONAL_DATASETS,
-  clearStoredNationalDataset,
-  getActiveVerifiedNationalDatasets,
-  getNationalOccurrencesForRange,
-  loadStoredNationalDataset,
-  parseVerifiedNationalDatasetFile,
-  saveStoredNationalDataset,
-} from '../../lib/nationalEvents';
 import { generateId } from '../../lib/db';
 import { downloadTextFile } from '../../lib/export';
 import { EventModal } from './EventModal';
@@ -54,7 +52,7 @@ import { BulkEditEventsModal } from './BulkEditEventsModal';
 import { EventBulkEditPatch, applyBulkEditToEvents } from '../../lib/calendarBulkEdit';
 import { buildWeekRowLayout } from '../../lib/calendarLayout';
 import { MotionModal } from '../common/MotionModal';
-import { AnimatedSwitch } from '../common/AnimatedSwitch';
+import { MaterialDatePickerPopover } from './MaterialDatePickerPopover';
 
 const MAX_MONTH_LANES = 3;
 
@@ -103,10 +101,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
   const [dragEventId, setDragEventId] = useState<string | null>(null);
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   const [showIntegrationsModal, setShowIntegrationsModal] = useState(false);
-  const [nationalInfoEvent, setNationalInfoEvent] = useState<CalendarEvent | null>(null);
-  const [storedNationalDataset, setStoredNationalDataset] = useState(() =>
-    loadStoredNationalDataset()
-  );
   const [agendaDrawerOpen, setAgendaDrawerOpen] = useState(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [navDirection, setNavDirection] = useState<-1 | 0 | 1>(0);
@@ -266,10 +260,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
   };
 
   const openEditModal = (event: CalendarEvent) => {
-    if (event.isNationalEvent) {
-      setNationalInfoEvent(event);
-      return;
-    }
     setEditingEvent(event);
     setDefaultModalDate(undefined);
     setDefaultModalDates(undefined);
@@ -304,27 +294,10 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
     };
   }, [viewMode, cursorDate, settings.firstDayOfWeek]);
 
-  const activeNationalDatasets = useMemo(
-    () =>
-      settings.showNationalEvents
-        ? getActiveVerifiedNationalDatasets(storedNationalDataset)
-        : [],
-    [settings.showNationalEvents, storedNationalDataset]
+  const occurrences = useMemo(
+    () => expandEventsForRange(events, rangeStart, rangeEnd),
+    [events, rangeStart, rangeEnd]
   );
-
-  const occurrences = useMemo(() => {
-    const personal = expandEventsForRange(events, rangeStart, rangeEnd);
-    if (!settings.showNationalEvents || activeNationalDatasets.length === 0) {
-      return personal;
-    }
-    const national = getNationalOccurrencesForRange(
-      activeNationalDatasets,
-      rangeStart,
-      rangeEnd,
-      settings.timezone
-    );
-    return [...personal, ...national].sort((a, b) => a.start.getTime() - b.start.getTime());
-  }, [events, rangeStart, rangeEnd, settings.showNationalEvents, activeNationalDatasets, settings.timezone]);
 
   const todayKey = toLocalDateInputValue(now);
 
@@ -332,7 +305,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
   useEffect(() => {
     setSelectedEventIds((prev) => {
       if (prev.length === 0) return prev;
-      const validIds = new Set(events.filter((e) => !e.isNationalEvent).map((e) => e.id));
+      const validIds = new Set(events.map((e) => e.id));
       const next = prev.filter((id) => validIds.has(id));
       return next.length === prev.length ? prev : next;
     });
@@ -341,7 +314,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
   const selectedEventIdSet = useMemo(() => new Set(selectedEventIds), [selectedEventIds]);
 
   const selectedEditableEvents = useMemo(
-    () => events.filter((ev) => !ev.isNationalEvent && selectedEventIdSet.has(ev.id)),
+    () => events.filter((ev) => selectedEventIdSet.has(ev.id)),
     [events, selectedEventIdSet]
   );
 
@@ -379,11 +352,8 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
     (ev: CalendarEvent, e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
       const ctrlToggle = Boolean(e && (e.ctrlKey || e.metaKey));
-      if (!ev.isNationalEvent && (eventSelectMode || ctrlToggle)) {
+      if (eventSelectMode || ctrlToggle) {
         toggleEventSelection(ev.id);
-        return;
-      }
-      if (ev.isNationalEvent && eventSelectMode) {
         return;
       }
       openEditModal(ev);
@@ -438,39 +408,14 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
   const todayOccurrences = useMemo(() => {
     const [y, m, d] = todayKey.split('-').map(Number);
     const dayRef = new Date(y, m - 1, d);
-    const rs = startOfDay(dayRef);
-    const re = endOfDay(dayRef);
-    const personal = expandEventsForRange(events, rs, re);
-    if (!settings.showNationalEvents || activeNationalDatasets.length === 0) {
-      return personal;
-    }
-    const national = getNationalOccurrencesForRange(
-      activeNationalDatasets,
-      rs,
-      re,
-      settings.timezone
-    );
-    return [...personal, ...national].sort((a, b) => a.start.getTime() - b.start.getTime());
-  }, [events, todayKey, settings.showNationalEvents, activeNationalDatasets, settings.timezone]);
+    return expandEventsForRange(events, startOfDay(dayRef), endOfDay(dayRef));
+  }, [events, todayKey]);
 
   const upcomingOccurrencesRaw = useMemo(() => {
     const [y, m, d] = todayKey.split('-').map(Number);
     const dayRef = new Date(y, m - 1, d);
-    const start = startOfDay(dayRef);
-    const end = endOfDay(addDays(dayRef, 14));
-    const personal = expandEventsForRange(events, start, end);
-    return settings.showNationalEvents && activeNationalDatasets.length > 0
-      ? [
-          ...personal,
-          ...getNationalOccurrencesForRange(
-            activeNationalDatasets,
-            start,
-            end,
-            settings.timezone
-          ),
-        ].sort((a, b) => a.start.getTime() - b.start.getTime())
-      : personal;
-  }, [events, todayKey, settings.showNationalEvents, activeNationalDatasets, settings.timezone]);
+    return expandEventsForRange(events, startOfDay(dayRef), endOfDay(addDays(dayRef, 14)));
+  }, [events, todayKey]);
 
   const upcomingOccurrences = useMemo(
     () => upcomingOccurrencesRaw.filter((occ) => occ.end >= now),
@@ -629,10 +574,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
 
   // Drag & Drop handlers
   const handleDragStart = (e: React.DragEvent, occ: EventOccurrence) => {
-    if (occ.event.isNationalEvent) {
-      e.preventDefault();
-      return;
-    }
     e.dataTransfer.setData('text/plain', occ.event.id);
     e.dataTransfer.effectAllowed = 'move';
     setDragEventId(occ.event.id);
@@ -767,28 +708,32 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
           </div>
 
           <div className="flex w-full sm:w-auto shrink-0 items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
-            <div className="ld-liquid-segmented ld-frosted-segmented relative flex flex-1 sm:flex-initial items-center gap-0.5 rounded-lg bg-[var(--surface-elevated)] p-0.5 border border-transparent">
-              {(['day', 'week', 'month'] as CalendarViewMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setViewMode(mode)}
-                  className={`relative z-10 flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    viewMode === mode
-                      ? 'text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {viewMode === mode && (
-                    <span
-                      className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {mode}
-                </button>
-              ))}
-            </div>
+            <LayoutGroup id="cal-view-mode">
+              <div className="ld-liquid-segmented ld-frosted-segmented relative flex flex-1 sm:flex-initial items-center gap-0.5 rounded-lg bg-[var(--surface-elevated)] p-0.5 border border-transparent">
+                {(['day', 'week', 'month'] as CalendarViewMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    className={`relative z-10 flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      viewMode === mode
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {viewMode === mode && (
+                      <motion.span
+                        layoutId="cal-view-thumb"
+                        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                        className="ld-liquid-thumb ld-frosted-thumb absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </LayoutGroup>
 
             <button
               type="button"
@@ -838,64 +783,14 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
 
               <AnimatePresence>
                 {goToDateOpen && (
-                  <motion.div
-                    key="go-to-date-popover"
-                    role="dialog"
-                    aria-label="Go to Date"
-                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
-                    className="ld-popover ld-frosted-popover absolute right-0 top-[calc(100%+6px)] z-50 w-64 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3 shadow-lg"
-                  >
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleGoToDateSubmit(goToDateDraft);
-                      }}
-                      className="space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <label
-                          htmlFor="calendar-go-to-date-input"
-                          className="text-xs font-semibold text-[var(--text-primary)]"
-                        >
-                          Jump to date
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => handleGoToDateSubmit(todayKey)}
-                          className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                        >
-                          Today
-                        </button>
-                      </div>
-                      <input
-                        id="calendar-go-to-date-input"
-                        type="date"
-                        autoFocus
-                        value={goToDateDraft}
-                        onChange={(e) => setGoToDateDraft(e.target.value)}
-                        className="ld-inner-tile w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
-                      />
-                      <div className="flex items-center justify-end gap-1.5 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setGoToDateOpen(false)}
-                          className="ld-frosted-control rounded-lg border border-[var(--input-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={!goToDateDraft}
-                          className="ld-glass-primary rounded-lg bg-[var(--accent-primary)] px-3 py-1 text-xs font-semibold text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-40 cursor-pointer"
-                        >
-                          Go
-                        </button>
-                      </div>
-                    </form>
-                  </motion.div>
+                  <MaterialDatePickerPopover
+                    value={goToDateDraft}
+                    todayKey={todayKey}
+                    firstDayOfWeek={settings.firstDayOfWeek}
+                    onChange={setGoToDateDraft}
+                    onSubmit={handleGoToDateSubmit}
+                    onClose={() => setGoToDateOpen(false)}
+                  />
                 )}
               </AnimatePresence>
             </div>
@@ -917,13 +812,14 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
           </div>
         )}
 
+        <AnimatePresence mode="wait" initial={false}>
         {/* MONTH VIEW */}
         {viewMode === 'month' && (
           <motion.div
             key="cal-month"
-            initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+            initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+            exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
             className="flex flex-1 min-h-0 flex-col overflow-hidden"
           >
             {/* Touch-friendly Multi-Date & Multi-Event Selection Helper Strip */}
@@ -988,7 +884,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                     initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -2 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -2 }}
-                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+                    transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
                     className="flex flex-wrap items-center gap-2"
                   >
                     <span className="rounded-md bg-[var(--accent-primary)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] tabular-nums">
@@ -1017,7 +913,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                     initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -2 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -2 }}
-                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+                    transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
                     className="flex items-center gap-2"
                   >
                     <span className="rounded-md bg-[var(--accent-primary)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] dark:text-[var(--accent-secondary)] tabular-nums">
@@ -1069,7 +965,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                       : { opacity: 0.92, x: navDirection === 0 ? 0 : navDirection > 0 ? 16 : -16 }
                   }
                   animate={{ opacity: 1, x: 0 }}
-                  transition={prefersReduced ? { duration: 0 } : { duration: 0.18, ease: EASE_APPLE }}
+                  transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                   className="flex flex-1 min-h-[504px] flex-col divide-y divide-[var(--border-muted)]/80"
                 >
                   {monthWeekRows.map((week, rowIdx) => {
@@ -1221,9 +1117,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                             }}
                           >
                             {rowLayout.visibleSegments.map((seg) => {
-                              const isNational = Boolean(seg.event.isNationalEvent);
-                              const isEvSelected =
-                                !isNational && selectedEventIdSet.has(seg.event.id);
+                              const isEvSelected = selectedEventIdSet.has(seg.event.id);
                               const startPct = seg.continuesLeft ? '0px' : '2px';
                               const endPct = seg.continuesRight ? '0px' : '2px';
                               const roundingClass =
@@ -1234,11 +1128,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                   : seg.continuesRight
                                   ? 'rounded-l rounded-r-none'
                                   : 'rounded';
-                              const borderClass = isNational
-                                ? `border-y border-dashed border-[var(--color-success-border)] ${
-                                    seg.continuesLeft ? '' : 'border-l'
-                                  } ${seg.continuesRight ? '' : 'border-r'} bg-[var(--color-success-soft)]`
-                                : '';
                               const showTimePrefix =
                                 !seg.event.allDay &&
                                 !seg.continuesLeft &&
@@ -1249,25 +1138,17 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                   key={seg.segmentKey}
                                   type="button"
                                   data-cal-event="true"
-                                  draggable={!isNational && !eventSelectMode}
+                                  draggable={!eventSelectMode}
                                   onDragStart={(e) => handleDragStart(e, seg.occurrence)}
                                   onClick={(e) => handleEventItemClick(seg.event, e)}
                                   aria-selected={isEvSelected || undefined}
                                   title={
-                                    isNational
-                                      ? `${seg.event.title} (National Event)`
-                                      : eventSelectMode
+                                    eventSelectMode
                                       ? `Click to ${isEvSelected ? 'deselect' : 'select'} ${seg.event.title}`
                                       : seg.event.title
                                   }
-                                  className={`ld-event-bar pointer-events-auto relative z-10 flex h-[15px] sm:h-[20px] min-w-0 items-center gap-1 overflow-hidden px-1 sm:px-1.5 text-left text-[9px] sm:text-[11px] font-medium leading-none transition-[opacity,box-shadow,transform] duration-150 hover:opacity-90 ${roundingClass} ${borderClass} ${
-                                    isNational
-                                      ? `text-[var(--color-success-text)] ${
-                                          eventSelectMode
-                                            ? 'opacity-50 cursor-not-allowed'
-                                            : 'cursor-pointer'
-                                        }`
-                                      : eventSelectMode
+                                  className={`ld-event-bar pointer-events-auto relative z-10 flex h-[15px] sm:h-[20px] min-w-0 items-center gap-1 overflow-hidden px-1 sm:px-1.5 text-left text-[9px] sm:text-[11px] font-medium leading-none transition-[opacity,box-shadow,transform] duration-150 hover:opacity-90 ${roundingClass} ${
+                                    eventSelectMode
                                       ? 'text-white cursor-pointer'
                                       : 'text-white cursor-grab active:cursor-grabbing'
                                   } ${
@@ -1280,7 +1161,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                     gridRow: seg.lane + 1,
                                     marginLeft: startPct,
                                     marginRight: endPct,
-                                    ...(isNational ? {} : { backgroundColor: seg.event.color }),
+                                    backgroundColor: seg.event.color,
                                   }}
                                 >
                                   {isEvSelected && (
@@ -1288,9 +1169,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                       className="hidden sm:block h-3 w-3 shrink-0 stroke-[2.75]"
                                       aria-hidden="true"
                                     />
-                                  )}
-                                  {isNational && !seg.continuesLeft && (
-                                    <Flag className="hidden sm:block h-2.5 w-2.5 shrink-0" />
                                   )}
                                   {seg.event.category === 'Birthday' && !seg.continuesLeft && (
                                     <Cake className="hidden sm:block h-3 w-3 shrink-0 opacity-95" />
@@ -1324,9 +1202,9 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
         {(viewMode === 'week' || viewMode === 'day') && (
           <motion.div
             key={`cal-${viewMode}`}
-            initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+            initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+            exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
             className="flex flex-1 min-h-0 flex-col overflow-hidden"
           >
             {/* Event Multi-Select Strip for Week & Day views */}
@@ -1436,8 +1314,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                         }}
                       >
                         {weekAllDayLayout.segments.map((seg) => {
-                          const isNational = Boolean(seg.event.isNationalEvent);
-                          const isEvSelected = !isNational && selectedEventIdSet.has(seg.event.id);
+                          const isEvSelected = selectedEventIdSet.has(seg.event.id);
                           const roundingClass =
                             seg.continuesLeft && seg.continuesRight
                               ? 'rounded-none'
@@ -1451,14 +1328,8 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                               key={seg.segmentKey}
                               type="button"
                               onClick={(e) => handleEventItemClick(seg.event, e)}
-                              aria-pressed={eventSelectMode && !isNational ? isEvSelected : undefined}
-                              className={`ld-event-bar flex items-center gap-1 truncate px-1.5 py-0.5 text-left text-[10px] font-medium transition-all ${roundingClass} ${
-                                isNational
-                                  ? `border border-dashed border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success-text)] ${
-                                      eventSelectMode ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-                                    }`
-                                  : 'text-white cursor-pointer'
-                              } ${
+                              aria-pressed={eventSelectMode ? isEvSelected : undefined}
+                              className={`ld-event-bar flex items-center gap-1 truncate px-1.5 py-0.5 text-left text-[10px] font-medium transition-[opacity,box-shadow,background-color,border-color] duration-150 ${roundingClass} text-white cursor-pointer ${
                                 isEvSelected
                                   ? 'ring-2 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--surface-card)]'
                                   : ''
@@ -1468,11 +1339,10 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                 gridRow: seg.lane + 1,
                                 marginLeft: seg.continuesLeft ? '0px' : '2px',
                                 marginRight: seg.continuesRight ? '0px' : '2px',
-                                ...(isNational ? {} : { backgroundColor: seg.event.color }),
+                                backgroundColor: seg.event.color,
                               }}
                             >
                               {isEvSelected && <Check className="h-2.5 w-2.5 shrink-0 stroke-[2.75]" />}
-                              {isNational && !seg.continuesLeft && <Flag className="h-2.5 w-2.5 shrink-0" />}
                               {seg.event.category === 'Birthday' && !seg.continuesLeft && (
                                 <Cake className="h-2.5 w-2.5 shrink-0" />
                               )}
@@ -1596,7 +1466,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                                 backgroundColor: `${occ.event.color}20`,
                                 borderColor: isEvSelected ? 'var(--accent-primary)' : `${occ.event.color}66`,
                               }}
-                              className={`ld-event-bar absolute left-1 right-1 z-10 overflow-hidden rounded-md border px-2 py-1 text-left transition-all hover:opacity-90 ${
+                              className={`ld-event-bar absolute left-1 right-1 z-10 overflow-hidden rounded-md border px-2 py-1 text-left transition-[opacity,box-shadow,background-color,border-color] duration-150 hover:opacity-90 ${
                                 eventSelectMode ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
                               } ${
                                 isEvSelected ? 'ring-2 ring-[var(--accent-primary)]' : ''
@@ -1635,6 +1505,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             </div>
           </motion.div>
         )}
+        </AnimatePresence>
       </div>
 
       {/* Right Rail: Today & Upcoming Agenda */}
@@ -1651,24 +1522,21 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             ) : (
               <div className="mt-2.5 space-y-2">
                 {todayOccurrences.map((occ) => {
-                  const isNational = Boolean(occ.event.isNationalEvent);
-                  const isEvSelected = !isNational && selectedEventIdSet.has(occ.event.id);
+                  const isEvSelected = selectedEventIdSet.has(occ.event.id);
                   return (
                     <button
                       key={occ.occurrenceKey}
                       type="button"
                       onClick={(e) => handleEventItemClick(occ.event, e)}
-                      aria-pressed={eventSelectMode && !isNational ? isEvSelected : undefined}
-                      className={`flex w-full items-start gap-2.5 rounded-lg p-2 text-left transition-colors ${
+                      aria-pressed={eventSelectMode ? isEvSelected : undefined}
+                      className={`flex w-full items-start gap-2.5 rounded-lg p-2 text-left transition-colors cursor-pointer ${
                         isEvSelected
                           ? 'bg-[var(--accent-primary)]/12 ring-1 ring-[var(--accent-primary)]'
                           : 'hover:bg-[var(--surface-hover)]'
-                      } ${isNational && eventSelectMode ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                      }`}
                     >
                       {isEvSelected ? (
                         <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] stroke-[2.75]" />
-                      ) : isNational ? (
-                        <Flag className="mt-1 h-3 w-3 shrink-0 text-[var(--color-success-text)]" />
                       ) : (
                         <span
                           className="mt-1 h-2.5 w-2.5 rounded-sm shrink-0"
@@ -1683,9 +1551,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                           <span className="truncate">{occ.event.title}</span>
                         </div>
                         <div className="text-[11px] text-[var(--text-secondary)] font-mono tabular-nums">
-                          {isNational
-                            ? 'National Event · All day'
-                            : occ.event.allDay
+                          {occ.event.allDay
                             ? 'All day'
                             : `${formatTime(occ.start, settings.timeFormat)} – ${formatTime(occ.end, settings.timeFormat)}`}
                         </div>
@@ -1708,24 +1574,21 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             ) : (
               <div className="mt-2.5 space-y-2">
                 {upcomingOccurrences.slice(0, 10).map((occ) => {
-                  const isNational = Boolean(occ.event.isNationalEvent);
-                  const isEvSelected = !isNational && selectedEventIdSet.has(occ.event.id);
+                  const isEvSelected = selectedEventIdSet.has(occ.event.id);
                   return (
                     <button
                       key={occ.occurrenceKey}
                       type="button"
                       onClick={(e) => handleEventItemClick(occ.event, e)}
-                      aria-pressed={eventSelectMode && !isNational ? isEvSelected : undefined}
-                      className={`flex w-full items-start gap-2.5 rounded-lg p-2 text-left transition-colors ${
+                      aria-pressed={eventSelectMode ? isEvSelected : undefined}
+                      className={`flex w-full items-start gap-2.5 rounded-lg p-2 text-left transition-colors cursor-pointer ${
                         isEvSelected
                           ? 'bg-[var(--accent-primary)]/12 ring-1 ring-[var(--accent-primary)]'
                           : 'hover:bg-[var(--surface-hover)]'
-                      } ${isNational && eventSelectMode ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                      }`}
                     >
                       {isEvSelected ? (
                         <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] stroke-[2.75]" />
-                      ) : isNational ? (
-                        <Flag className="mt-1 h-3 w-3 shrink-0 text-[var(--color-success-text)]" />
                       ) : (
                         <span
                           className="mt-1 h-2.5 w-2.5 rounded-sm shrink-0"
@@ -1746,9 +1609,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
                         </div>
                         <div className="text-[11px] text-[var(--text-secondary)]">
                           {getRelativeDayLabel(occ.start, now)} ·{' '}
-                          {isNational
-                            ? 'National Event'
-                            : occ.event.allDay
+                          {occ.event.allDay
                             ? 'All day'
                             : formatTime(occ.start, settings.timeFormat)}
                         </div>
@@ -1967,83 +1828,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             </div>
           </div>
 
-          <div className="border-t border-[var(--border-muted)] pt-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h4 className="text-xs font-semibold text-[var(--text-primary)]">
-                  National Events (Verified Dataset)
-                </h4>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  Default OFF. Shows verified national holidays distinctly without altering personal events.
-                </p>
-              </div>
-              {onUpdateSettings && (
-                <AnimatedSwitch
-                  size="sm"
-                  checked={Boolean(settings.showNationalEvents)}
-                  onChange={(checked) => onUpdateSettings({ showNationalEvents: checked })}
-                  ariaLabel="Show National Events in Calendar"
-                />
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
-              <span className="min-w-0">
-                {storedNationalDataset && storedNationalDataset.events.length > 0
-                  ? `${storedNationalDataset.countryName}: ${storedNationalDataset.events.length} verified events loaded`
-                  : VERIFIED_NATIONAL_DATASETS.length > 0
-                  ? `${VERIFIED_NATIONAL_DATASETS.length} verified dataset(s) active`
-                  : 'No verified dataset loaded yet.'}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <label className="inline-flex items-center gap-1 rounded-md border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer">
-                  <Upload className="h-3 w-3" />
-                  Load .ics / .json
-                  <input
-                    type="file"
-                    accept=".ics,.json,text/calendar,application/json"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        if (typeof reader.result !== 'string') return;
-                        const parsed = parseVerifiedNationalDatasetFile(
-                          file.name,
-                          reader.result,
-                          settings.timezone
-                        );
-                        if (!parsed) {
-                          showImportFeedback('Could not load valid verified events from that file.');
-                          return;
-                        }
-                        saveStoredNationalDataset(parsed);
-                        setStoredNationalDataset(parsed);
-                        showImportFeedback(
-                          `Loaded ${parsed.events.length} verified national events from ${file.name}.`
-                        );
-                      };
-                      reader.readAsText(file);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                {storedNationalDataset && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearStoredNationalDataset();
-                      setStoredNationalDataset(null);
-                    }}
-                    className="text-[11px] font-medium text-[var(--color-error-text)] hover:underline cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
           <div className="border-t border-[var(--border-muted)] pt-4 space-y-2 text-xs text-[var(--text-secondary)]">
             <h4 className="font-semibold text-[var(--text-primary)]">
               Google Calendar & Notion Sync
@@ -2065,62 +1849,6 @@ export const CalendarModule: React.FC<CalendarModuleProps> = React.memo(({
             </button>
           </div>
         </div>
-      </MotionModal>
-
-      {/* Read-only National Event Details Modal */}
-      <MotionModal
-        open={Boolean(nationalInfoEvent)}
-        onClose={() => setNationalInfoEvent(null)}
-        maxWidthClass="sm:max-w-sm"
-        ariaLabel={nationalInfoEvent?.title || 'National Event Details'}
-      >
-        {nationalInfoEvent && (
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--color-success-soft)] text-[var(--color-success-text)]">
-                  <Flag className="h-3.5 w-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--color-success-text)]">
-                    National Event
-                  </span>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                    {nationalInfoEvent.title}
-                  </h3>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNationalInfoEvent(null)}
-                className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                aria-label="Close details"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Date:{' '}
-              <strong className="text-[var(--text-primary)]">
-                {formatDate(new Date(nationalInfoEvent.start), settings.dateFormat, settings.timezone)}
-              </strong>
-            </p>
-            {nationalInfoEvent.description && (
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                {nationalInfoEvent.description}
-              </p>
-            )}
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setNationalInfoEvent(null)}
-                className="rounded-lg border border-[var(--input-border)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        )}
       </MotionModal>
     </div>
   );

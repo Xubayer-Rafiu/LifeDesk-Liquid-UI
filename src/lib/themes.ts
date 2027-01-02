@@ -179,14 +179,21 @@ export function normalizeCustomPalette(
   fallback: CustomColorPalette
 ): CustomColorPalette {
   if (!raw || typeof raw !== 'object') return { ...fallback };
+  const accentPrimary = normalizeHex(raw.accentPrimary, fallback.accentPrimary);
+  const accentHighlight = normalizeHex(raw.accentHighlight, fallback.accentHighlight);
+  const secondaryFallback =
+    raw.accentPrimary !== undefined || raw.accentHighlight !== undefined
+      ? mixHex(accentPrimary, accentHighlight, 0.5)
+      : fallback.accentSecondary;
+
   return {
     appBackground: normalizeHex(raw.appBackground, fallback.appBackground),
     sidebarBackground: normalizeHex(raw.sidebarBackground, fallback.sidebarBackground),
     topbarBackground: normalizeHex(raw.topbarBackground, fallback.topbarBackground),
     surfaceCard: normalizeHex(raw.surfaceCard, fallback.surfaceCard),
-    accentPrimary: normalizeHex(raw.accentPrimary, fallback.accentPrimary),
-    accentSecondary: normalizeHex(raw.accentSecondary, fallback.accentSecondary),
-    accentHighlight: normalizeHex(raw.accentHighlight, fallback.accentHighlight),
+    accentPrimary,
+    accentSecondary: normalizeHex(raw.accentSecondary, secondaryFallback),
+    accentHighlight,
     textPrimary: normalizeHex(raw.textPrimary, fallback.textPrimary),
     textSecondary: normalizeHex(raw.textSecondary, fallback.textSecondary),
     successColor: normalizeHex(raw.successColor, fallback.successColor),
@@ -226,11 +233,19 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
-export function mixHex(hexA: string, hexB: string, ratioB: number): string {
+export function mixHex(hexA: string, hexB: string, ratioB = 0.5): string {
   const t = Math.max(0, Math.min(1, ratioB));
   const [r1, g1, b1] = hexToRgb(hexA);
   const [r2, g2, b2] = hexToRgb(hexB);
   return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+
+export function deriveHarmonicSecondaryAccent(
+  primaryAccent: string,
+  highlightColor: string,
+  ratio = 0.5
+): string {
+  return mixHex(primaryAccent, highlightColor, ratio);
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
@@ -440,7 +455,7 @@ export function buildThemeTokenMap(
     '--accent-primary': p.accentPrimary,
     '--accent-primary-hover': accentPrimaryHover,
     '--accent-primary-fg': accentPrimaryFg,
-    '--accent-secondary': p.accentSecondary,
+    '--accent-secondary': p.accentSecondary || mixHex(p.accentPrimary, p.accentHighlight, 0.5),
     '--accent-amber': p.warningColor,
     '--accent-teal': accentTeal,
     '--accent-highlight': p.accentHighlight,

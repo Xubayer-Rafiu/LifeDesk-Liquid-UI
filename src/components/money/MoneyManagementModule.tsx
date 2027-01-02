@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { RightDrawer } from '../common/RightDrawer';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
 import {
@@ -44,6 +44,7 @@ import {
 import { generateId } from '../../lib/db';
 import { downloadTextFile } from '../../lib/export';
 import {
+  ALL_ACCOUNTS_SCOPE_ID,
   CURRENCY_META,
   DateRangePreset,
   RecurringOccurrence,
@@ -54,8 +55,10 @@ import {
   currentMonthKey,
   filterTransactionsByDateRange,
   formatMoney,
+  formatTransactionAccountLabel,
   getDateRangeBounds,
   getUpcomingRecurringOccurrences,
+  isAllAccountsScope,
   todayISO,
   transactionsToCSV,
 } from '../../lib/finance';
@@ -78,7 +81,7 @@ import {
 } from './MoneySubViews';
 import { MotionModal } from '../common/MotionModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { BUTTON_TAP, SPRING_CONTROL, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
 import { useWidgetLayout } from '../../hooks/useWidgetLayout';
 import {
   EditableWidgetCard,
@@ -303,7 +306,13 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
     const list = rangeTxs.filter((tx) => {
       if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
       if (categoryFilter !== 'all' && tx.category !== categoryFilter) return false;
-      if (accountFilter !== 'all' && tx.accountId !== accountFilter && tx.toAccountId !== accountFilter) return false;
+      if (accountFilter !== 'all') {
+        if (accountFilter === ALL_ACCOUNTS_SCOPE_ID) {
+          if (!isAllAccountsScope(tx.accountId)) return false;
+        } else if (tx.accountId !== accountFilter && tx.toAccountId !== accountFilter) {
+          return false;
+        }
+      }
       if (q) {
         const hay = `${tx.title} ${tx.category} ${tx.notes || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -832,7 +841,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                   .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
                   .slice(0, 6)
                   .map((tx) => {
-                    const acc = accountMap.get(tx.accountId);
+                    const accountLabel = formatTransactionAccountLabel(tx.accountId, accountMap);
                     return (
                       <div key={tx.id} className="flex items-center justify-between gap-3 py-2 text-xs">
                         <div className="min-w-0">
@@ -840,7 +849,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                             {tx.title}
                           </p>
                           <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                            {tx.date} · {tx.category} · {acc?.name || 'Account'}
+                            {tx.date} · {tx.category} · {accountLabel}
                           </p>
                         </div>
                         <span
@@ -936,7 +945,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <motion.button
-            whileTap={BUTTON_TAP}
+            whileTap={prefersReduced ? undefined : BUTTON_TAP}
             type="button"
             onClick={() => openAddTx('income')}
             className="ld-glass-semantic inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-success)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-success-fg)] hover:opacity-90 cursor-pointer"
@@ -945,7 +954,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
             Add Cash
           </motion.button>
           <motion.button
-            whileTap={BUTTON_TAP}
+            whileTap={prefersReduced ? undefined : BUTTON_TAP}
             type="button"
             onClick={() => openAddTx('expense')}
             className="ld-glass-semantic inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-error)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-error-fg)] hover:opacity-90 cursor-pointer"
@@ -967,32 +976,39 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-[var(--border-muted)]">
-        {TABS.map((t) => {
-          const active = activeTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`relative inline-flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                active
-                  ? 'text-[var(--accent-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {t.icon}
-              {t.label}
-              {active && (
-                <span
-                  className="absolute inset-x-1 -bottom-[1px] h-0.5 rounded-full bg-[var(--accent-primary)] transition-opacity duration-150"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <LayoutGroup id="money-main-tabs">
+        <motion.div
+          layoutScroll
+          className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-[var(--border-muted)]"
+        >
+          {TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`relative inline-flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'text-[var(--accent-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t.icon}
+                {t.label}
+                {active && (
+                  <motion.span
+                    layoutId="money-tab-indicator"
+                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                    className="absolute inset-x-1 -bottom-[1px] h-0.5 rounded-full bg-[var(--accent-primary)]"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </motion.div>
+      </LayoutGroup>
 
       {noAccountWarning && activeTab === 'accounts' && (
         <div className="rounded-lg border border-[var(--accent-highlight)]/45 bg-[var(--accent-highlight)]/15 px-4 py-2.5 text-xs text-[var(--accent-highlight-text)]">
@@ -1071,6 +1087,14 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         </div>
       )}
 
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+          exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
+          className="space-y-5"
+        >
       {/* OVERVIEW */}
       {activeTab === 'overview' && (
         <>
@@ -1081,6 +1105,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
           )}
           {enabledMoneyWidgets.length === 0 ? (
             <div
+              data-layout-edit-keep="true"
               onDragOver={(e) => {
                 if (!moneyDragSourceRef.current) return;
                 e.preventDefault();
@@ -1161,6 +1186,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
 
               {isEditingWidgets && moneyDragSource !== null && (
                 <div
+                  data-layout-edit-keep="true"
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.dataTransfer.dropEffect =
@@ -1232,6 +1258,9 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                 className="rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 py-2 text-xs"
               >
                 <option value="all">All Accounts</option>
+                {transactions.some((t) => isAllAccountsScope(t.accountId)) && (
+                  <option value={ALL_ACCOUNTS_SCOPE_ID}>All-Accounts Scope</option>
+                )}
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -1299,7 +1328,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
           ) : (
             <div className="ld-frosted-surface divide-y divide-[var(--border-muted)] rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] overflow-hidden">
               {filteredTxs.slice(0, visibleTxLimit).map((tx) => {
-                const acc = accountMap.get(tx.accountId);
+                const accountLabel = formatTransactionAccountLabel(tx.accountId, accountMap);
                 const toAcc = tx.toAccountId ? accountMap.get(tx.toAccountId) : null;
                 const checked = selectedIdSet.has(tx.id);
                 return (
@@ -1325,7 +1354,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
                         </p>
                         <p className="text-[11px] text-[var(--text-secondary)] truncate">
                           {tx.date} · <span className="capitalize">{tx.type}</span> · {tx.category} ·{' '}
-                          {acc?.name || 'Account'}
+                          {accountLabel}
                           {toAcc ? ` → ${toAcc.name}` : ''}
                         </p>
                       </div>
@@ -1476,6 +1505,8 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
           />
         </Suspense>
       )}
+        </motion.div>
+      </AnimatePresence>
 
       {/* Transaction Add / Edit Modal */}
       <TransactionModal
@@ -1521,7 +1552,7 @@ export const MoneyManagementModule: React.FC<MoneyManagementModuleProps> = React
         footer={
           <div className="flex justify-end">
             <motion.button
-              whileTap={BUTTON_TAP}
+              whileTap={prefersReduced ? undefined : BUTTON_TAP}
               type="button"
               onClick={() => setSettingsModalOpen(false)}
               className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"

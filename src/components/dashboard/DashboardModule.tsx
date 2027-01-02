@@ -16,7 +16,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { SPRING_CONTROL, SPRING_LAYOUT, VIEW_TRANSITION } from '../../lib/motion';
 import {
   AlarmItem,
@@ -417,37 +417,41 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
 
               <div className="flex flex-col items-end gap-3">
                 {/* 12h / 24h Segmented Toggle */}
-                <div
-                  role="radiogroup"
-                  aria-label="Clock time format"
-                  className="relative inline-flex rounded-lg border border-[var(--ed-hairline)] bg-[var(--ed-surface-alt)] p-0.5"
-                >
-                  {(['12h', '24h'] as const).map((fmt) => {
-                    const active = settings.timeFormat === fmt;
-                    return (
-                      <button
-                        key={fmt}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => onUpdateSettings({ timeFormat: fmt })}
-                        className={`relative z-10 rounded-md px-3 py-1 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-                          active
-                            ? 'text-[var(--ed-active-fg)] dark:text-[var(--accent-primary-fg)]'
-                            : 'text-[var(--ed-muted)] hover:text-[var(--ed-ink)]'
-                        }`}
-                      >
-                        {active && (
-                          <span
-                            className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--ed-active-bg)] dark:bg-[var(--accent-primary)] transition-opacity duration-150"
-                            aria-hidden="true"
-                          />
-                        )}
-                        {fmt}
-                      </button>
-                    );
-                  })}
-                </div>
+                <LayoutGroup id="dash-clock-fmt">
+                  <div
+                    role="radiogroup"
+                    aria-label="Clock time format"
+                    className="relative inline-flex rounded-lg border border-[var(--ed-hairline)] bg-[var(--ed-surface-alt)] p-0.5"
+                  >
+                    {(['12h', '24h'] as const).map((fmt) => {
+                      const active = settings.timeFormat === fmt;
+                      return (
+                        <button
+                          key={fmt}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => onUpdateSettings({ timeFormat: fmt })}
+                          className={`relative z-10 rounded-md px-3 py-1 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                            active
+                              ? 'text-[var(--ed-active-fg)] dark:text-[var(--accent-primary-fg)]'
+                              : 'text-[var(--ed-muted)] hover:text-[var(--ed-ink)]'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="dash-clock-fmt-thumb"
+                              transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                              className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--ed-active-bg)] dark:bg-[var(--accent-primary)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {fmt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </LayoutGroup>
 
                 <button
                   type="button"
@@ -593,44 +597,48 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
 
               {timers.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
-                  <div
-                    role="radiogroup"
-                    aria-label="Countdown widget display mode"
-                    className="relative inline-flex rounded-lg border border-[var(--ed-hairline)] bg-[var(--ed-surface-alt)] p-0.5"
-                  >
-                    {(
-                      [
-                        { id: 'selected', label: 'Selected', icon: SquareDot },
-                        { id: 'all', label: 'All Timers', icon: LayoutGrid },
-                      ] as const
-                    ).map((opt) => {
-                      const active = dashTimerMode === opt.id;
-                      const Icon = opt.icon;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => handleChangeDashTimerMode(opt.id)}
-                          className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                            active
-                              ? 'text-[var(--ed-active-fg)]'
-                              : 'text-[var(--ed-muted)] hover:text-[var(--ed-ink)]'
-                          }`}
-                        >
-                          {active && (
-                            <span
-                              className="ld-segmented-thumb absolute inset-0 rounded-md bg-[var(--ed-active-bg)] transition-opacity duration-150"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <Icon className="relative z-10 h-3 w-3 shrink-0" />
-                          <span className="relative z-10">{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <LayoutGroup id="dash-timer-mode">
+                    <div
+                      role="radiogroup"
+                      aria-label="Countdown widget display mode"
+                      className="relative inline-flex rounded-lg border border-[var(--ed-hairline)] bg-[var(--ed-surface-alt)] p-0.5"
+                    >
+                      {(
+                        [
+                          { id: 'selected', label: 'Selected', icon: SquareDot },
+                          { id: 'all', label: 'All Timers', icon: LayoutGrid },
+                        ] as const
+                      ).map((opt) => {
+                        const active = dashTimerMode === opt.id;
+                        const Icon = opt.icon;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => handleChangeDashTimerMode(opt.id)}
+                            className={`relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              active
+                                ? 'text-[var(--ed-active-fg)]'
+                                : 'text-[var(--ed-muted)] hover:text-[var(--ed-ink)]'
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="dash-timer-mode-thumb"
+                                transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                                className="ld-segmented-thumb absolute inset-0 rounded-md bg-[var(--ed-active-bg)]"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <Icon className="relative z-10 h-3 w-3 shrink-0" />
+                            <span className="relative z-10">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </LayoutGroup>
 
                   <AnimatePresence initial={false}>
                     {dashTimerMode === 'selected' && timers.length > 1 && selectedTimer && (
@@ -1168,6 +1176,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
       {/* Dashboard Widget Grid (preserves exact DOM keys across view/edit toggle so scroll never jumps) */}
       {enabledWidgets.length === 0 ? (
         <div
+          data-layout-edit-keep="true"
           onDragOver={(e) => {
             if (!dragSourceRef.current) return;
             e.preventDefault();
@@ -1246,6 +1255,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = React.memo(({
           {/* Drop zone at the end of the grid when dragging */}
           {isEditing && dragSource !== null && (
             <div
+              data-layout-edit-keep="true"
               onDragOver={(e) => {
                 e.preventDefault();
                 e.dataTransfer.dropEffect =

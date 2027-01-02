@@ -96,11 +96,11 @@ export const RightDrawer: React.FC<RightDrawerProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel || title}
-            initial={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.9, x: '100%' }}
+            initial={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '100%' }}
             animate={{ opacity: 1, x: 0 }}
-            exit={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.9, x: '100%' }}
+            exit={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '100%' }}
             transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
-            className={`ld-drawer-surface relative z-10 flex h-full w-full ${widthClass} max-w-[100vw] flex-col border-l border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-2xl pointer-events-auto`}
+            className={`ld-drawer-surface relative z-10 flex h-full w-full ${widthClass} max-w-[100vw] flex-col border-l border-[var(--border-muted)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-2xl pointer-events-auto will-change-transform`}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}

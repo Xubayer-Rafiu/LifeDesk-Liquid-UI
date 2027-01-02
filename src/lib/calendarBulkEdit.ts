@@ -16,8 +16,8 @@ export interface EventBulkEditPatch {
 }
 
 /**
- * Applies an opt-in partial patch strictly to the selected editable events.
- * Read-only national events and unselected events are never modified.
+ * Applies an opt-in partial patch strictly to the selected events.
+ * Unselected events are never modified.
  * Unspecified properties in `patch` are preserved verbatim.
  */
 export function applyBulkEditToEvents(
@@ -43,7 +43,7 @@ export function applyBulkEditToEvents(
   const updated: CalendarEvent[] = [];
 
   for (const ev of events) {
-    if (!wanted.has(ev.id) || ev.isNationalEvent) continue;
+    if (!wanted.has(ev.id)) continue;
 
     let nextStart = ev.start;
     let nextEnd = ev.end;

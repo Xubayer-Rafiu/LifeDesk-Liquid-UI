@@ -42,12 +42,15 @@ import {
 } from '../../lib/export';
 import { generateId } from '../../lib/db';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   BACKDROP_TRANSITION,
-  EASE_APPLE,
+  MICRO_TRANSITION,
   SPRING_CONTROL,
+  SPRING_NAV,
+  SPRING_POPOVER,
   SPRING_SHEET,
+  VIEW_EXIT_TRANSITION,
   VIEW_TRANSITION,
 } from '../../lib/motion';
 
@@ -751,7 +754,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             initial={prefersReduced ? { opacity: 1 } : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0 }}
-            transition={BACKDROP_TRANSITION}
+            transition={prefersReduced ? { duration: 0 } : BACKDROP_TRANSITION}
             className="fixed inset-0 z-50 flex lg:hidden bg-black/50 backdrop-blur-[2px]"
             onClick={() => setFoldersDrawerOpen(false)}
           >
@@ -759,7 +762,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
               initial={prefersReduced ? { x: 0 } : { x: '-100%' }}
               animate={{ x: 0 }}
               exit={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
-              transition={SPRING_SHEET}
+              transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
               className="ld-liquid-drawer ld-frosted-drawer flex h-full w-72 max-w-[82vw] flex-col bg-[var(--surface-card)] border-r border-[var(--border-muted)] p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
               onClick={(e) => e.stopPropagation()}
             >
@@ -918,16 +921,19 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
       </AnimatePresence>
 
       {/* Left Rail: Navigation Bar, Folders & Tags (collapsed by default, hidden while expandedEditor) */}
+      <AnimatePresence initial={false}>
       {!expandedEditor && navRailExpanded && (
       <motion.aside
         key="notes-left-nav-rail"
-        initial={prefersReduced ? false : { opacity: 0.85, x: -10 }}
+        initial={prefersReduced ? { opacity: 0 } : { opacity: 0.85, x: -12 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -10, transition: VIEW_EXIT_TRANSITION }}
+        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
         aria-label="Notes navigation"
         className="ld-frosted-surface hidden lg:flex w-52 shrink-0 flex-col overflow-hidden border-r border-[var(--border-muted)] bg-[var(--input-background)]/60"
       >
         <div className="flex h-full w-52 shrink-0 flex-col">
+        <LayoutGroup id="notes-nav-rail-filters">
         <div className="p-3 space-y-1">
           {primaryFilterItems.map((item) => {
             const active = filter.type === item.f.type;
@@ -943,8 +949,10 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
                 }`}
               >
                 {active && (
-                  <span
-                    className="absolute inset-0 rounded-lg bg-[var(--surface-hover)]/90 dark:bg-[var(--surface-elevated)] transition-opacity duration-150"
+                  <motion.span
+                    layoutId="notes-nav-active-pill"
+                    transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
+                    className="absolute inset-0 rounded-lg bg-[var(--surface-hover)]/90 dark:bg-[var(--surface-elevated)]"
                     aria-hidden="true"
                   />
                 )}
@@ -959,6 +967,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             );
           })}
         </div>
+        </LayoutGroup>
 
         {/* Folders */}
         <div className="flex-1 overflow-y-auto px-3 py-2 border-t border-[var(--border-muted)]">
@@ -1103,6 +1112,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
         </div>
       </motion.aside>
       )}
+      </AnimatePresence>
 
       {/* Middle Column: Notes List (hidden while expanded) */}
       <div
@@ -1177,7 +1187,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
               key={`${filter.type}-${filter.type === 'folder' ? filter.folderId : filter.type === 'tag' ? filter.tag : ''}`}
               initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={prefersReduced ? { duration: 0 } : { duration: 0.15, ease: EASE_APPLE }}
+              transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
               className="divide-y divide-[var(--border-muted)]/80"
             >
           {filteredNotes.length === 0 ? (
@@ -1636,7 +1646,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
               key={selectedNote.id}
               initial={prefersReduced ? false : { opacity: 0.9 }}
               animate={{ opacity: 1 }}
-              transition={prefersReduced ? { duration: 0 } : { duration: 0.14, ease: EASE_APPLE }}
+              transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
               className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-10 py-6"
             >
               <div className={`mx-auto transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${expandedEditor ? 'max-w-5xl' : 'max-w-3xl'}`}>
@@ -1725,7 +1735,7 @@ export const NotesModule: React.FC<NotesModuleProps> = React.memo(({
             initial={prefersReduced ? false : { opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
-            transition={SPRING_CONTROL}
+            transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
             style={{
               position: 'fixed',
               left: `${noteMenu.left}px`,

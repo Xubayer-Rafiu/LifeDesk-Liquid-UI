@@ -19,6 +19,21 @@ interface UseWidgetLayoutOptions<TId extends string, TItem extends WidgetConfigB
   dragMimeType?: string;
 }
 
+export function isCustomizeLayoutProtectedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return true;
+  if (target.closest('.ld-sidebar, .ld-mobile-drawer, .ld-bottom-nav, .ld-topbar')) {
+    return true;
+  }
+  if (
+    target.closest(
+      '[data-layout-edit-keep="true"], button, a, input, select, textarea, label, [role="button"], [role="switch"], [role="tab"], [role="radio"], [role="checkbox"], [role="option"], [role="menuitem"], [role="dialog"], [role="region"], [contenteditable="true"], [draggable="true"], .ld-popover, .ld-modal-surface, .ld-drawer-surface'
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Shared widget-management hook powering both Dashboard and Money Management.
  * Handles inline edit mode, visibility toggling (without deleting underlying data),
@@ -38,6 +53,8 @@ export function useWidgetLayout<TId extends string, TItem extends WidgetConfigBa
   const dragSourceRef = useRef<WidgetDragSource<TId> | null>(null);
   const addWidgetsWrapRef = useRef<HTMLDivElement | null>(null);
   const layoutToastTimerRef = useRef<number | null>(null);
+  const suppressNextEmptyClickRef = useRef(false);
+  const saveAndExitRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     dragSourceRef.current = dragSource;
@@ -58,6 +75,7 @@ export function useWidgetLayout<TId extends string, TItem extends WidgetConfigBa
         addWidgetsWrapRef.current &&
         !addWidgetsWrapRef.current.contains(e.target as Node)
       ) {
+        suppressNextEmptyClickRef.current = true;
         setShowAddWidgets(false);
       }
     };
@@ -73,6 +91,40 @@ export function useWidgetLayout<TId extends string, TItem extends WidgetConfigBa
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [showAddWidgets]);
+
+  useEffect(() => {
+    if (!isEditing) {
+      suppressNextEmptyClickRef.current = false;
+      return;
+    }
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (suppressNextEmptyClickRef.current) {
+        suppressNextEmptyClickRef.current = false;
+        return;
+      }
+      if (e.defaultPrevented || dragSourceRef.current !== null) return;
+      const selection = window.getSelection?.()?.toString();
+      if (selection && selection.length > 0) return;
+      if (isCustomizeLayoutProtectedTarget(e.target)) return;
+      saveAndExitRef.current();
+    };
+    const handleDragStartMark = () => {
+      suppressNextEmptyClickRef.current = true;
+    };
+    const handleDragEndClear = () => {
+      window.requestAnimationFrame(() => {
+        suppressNextEmptyClickRef.current = false;
+      });
+    };
+    document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('dragstart', handleDragStartMark);
+    document.addEventListener('dragend', handleDragEndClear);
+    return () => {
+      document.removeEventListener('click', handleDocumentClick);
+      document.removeEventListener('dragstart', handleDragStartMark);
+      document.removeEventListener('dragend', handleDragEndClear);
+    };
+  }, [isEditing]);
 
   const enabledWidgets = useMemo(
     () => widgets.filter((w) => w.enabled),
@@ -163,6 +215,8 @@ export function useWidgetLayout<TId extends string, TItem extends WidgetConfigBa
       setLayoutSavedToast(false);
     }, 2500);
   };
+
+  saveAndExitRef.current = handleSaveAndExitEdit;
 
   const clearDragState = () => {
     setDragSource(null);

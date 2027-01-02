@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Laptop, RefreshCw, Settings as SettingsIcon, Wifi, WifiOff } from 'lucide-react';
-import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
+import { BUTTON_TAP, POPOVER_VARIANTS, SPRING_POPOVER } from '../../lib/motion';
 
 interface SyncStatusButtonProps {
   online: boolean;
@@ -104,10 +104,10 @@ export const SyncStatusButton: React.FC<SyncStatusButtonProps> = ({
             <motion.div
               role="menu"
               aria-label="Sync options"
-              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-              transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+              initial={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.initial}
+              animate={POPOVER_VARIANTS.animate}
+              exit={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.exit}
+              transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
               className="ld-popover absolute right-0 top-full z-20 mt-1.5 w-60 origin-top-right rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1.5 shadow-xl space-y-0.5"
             >
               <button

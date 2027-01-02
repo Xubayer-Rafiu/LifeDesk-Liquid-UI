@@ -31,6 +31,13 @@
   --ld-panel-alpha: 1;
   --ld-ui-zoom: 1;
 
+  /* Apple-inspired precision motion tokens */
+  --ease-apple-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-press: 120ms;
+  --duration-fast: 180ms;
+  --duration-panel: 260ms;
+
   --app-background: #FDFBF7;
   --sidebar-background: #FDFBF7;
   --topbar-background: #FDFBF7;
@@ -148,7 +155,7 @@
   --accent-primary: #F59E0B;
   --accent-primary-hover: #D38809;
   --accent-primary-fg: #0F172A;
-  --accent-secondary: #38BDF8;
+  --accent-secondary: #F59E0B;
   --accent-amber: #F59E0B;
   --accent-teal: #10B981;
   --accent-highlight: #F97316;
@@ -177,7 +184,7 @@
   --color-error-border: rgba(239, 68, 68, 0.42);
   --input-background: #0F1219;
   --input-border: #363D4B;
-  --focus-ring: #38BDF8;
+  --focus-ring: #F59E0B;
   --scrollbar-thumb: #717680;
   --scrollbar-track: #0B0D12;
 
@@ -213,11 +220,11 @@
   --dn-accent-text: #F59E0B;
   --dn-accent-soft: rgba(245, 158, 11, 0.16);
   --dn-accent-border: rgba(245, 158, 11, 0.42);
-  --dn-data: #38BDF8;
+  --dn-data: #F59E0B;
   --dn-data-fg: #0F172A;
-  --dn-data-text: var(--accent-secondary);
-  --dn-data-soft: rgba(56, 189, 248, 0.14);
-  --dn-data-border: rgba(56, 189, 248, 0.36);
+  --dn-data-text: var(--accent-secondary, color-mix(in srgb, var(--accent-primary) 50%, var(--accent-highlight)));
+  --dn-data-soft: rgba(245, 158, 11, 0.14);
+  --dn-data-border: rgba(245, 158, 11, 0.36);
   --dn-warn: var(--color-warning);
   --dn-warn-fg: var(--color-warning-fg);
   --dn-warn-text: var(--color-warning-text);
@@ -275,6 +282,7 @@
   color: var(--dn-text);
   border: 1px solid var(--dn-border);
   border-radius: 18px;
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
 }
 
 .dark .dark-night-clock,
@@ -2160,7 +2168,7 @@ a,
 
 .ld-perf-section {
   content-visibility: auto;
-  contain-intrinsic-size: auto 340px;
+  contain-intrinsic-size: auto 480px;
 }
 
 .ld-perf-row {
@@ -2168,13 +2176,23 @@ a,
   contain-intrinsic-size: auto 76px;
 }
 
+/* Smooth 180-220ms theme & preset cross-fade across shell chrome without layout/backdrop churn */
+.ld-topbar,
+.ld-mobile-nav,
+.ld-mobile-drawer {
+  transition:
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms ease;
+}
+
 .ld-smooth-collapse {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 170ms cubic-bezier(0.22, 1, 0.36, 1);
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 210ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ld-smooth-collapse.is-open {
@@ -2184,6 +2202,70 @@ a,
 
 .ld-route-stage.ld-route-transitioning {
   will-change: transform, opacity;
+  contain: layout style;
+}
+
+/* Settings Phase 1: sticky section-jump rail (material-aware across Default / Liquid / Frosted Glass) */
+.ld-settings-rail {
+  background-color: color-mix(in srgb, var(--surface-card) 92%, transparent);
+  border-color: var(--border-muted);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+  transition:
+    background-color var(--duration-fast) var(--ease-apple-out),
+    border-color var(--duration-fast) var(--ease-apple-out),
+    box-shadow var(--duration-fast) var(--ease-apple-out);
+}
+
+.dark .ld-settings-rail {
+  background-color: color-mix(in srgb, var(--surface-card) 88%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 1px 2px rgba(0, 0, 0, 0.24);
+}
+
+.ld-settings-rail.is-stuck {
+  box-shadow:
+    0 8px 24px -16px rgba(15, 23, 42, 0.22),
+    0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.dark .ld-settings-rail.is-stuck {
+  border-color: color-mix(in srgb, var(--border-muted) 88%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 28px -14px rgba(0, 0, 0, 0.65);
+}
+
+[data-ui-material="liquid-glass"] .ld-settings-rail {
+  background-color: var(--ld-liquid-topbar-bg);
+  background-image: linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 82%);
+  border-color: var(--ld-liquid-border);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 var(--ld-liquid-specular),
+    inset 0 -1px 0 var(--ld-liquid-refract-bottom);
+}
+
+[data-ui-material="frosted-glass"] .ld-settings-rail {
+  background-color: var(--ld-frosted-topbar-bg);
+  border-color: var(--ld-frosted-border);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  box-shadow: inset 0 0 0 1px var(--ld-frosted-inner-edge);
+}
+
+.ld-settings-nav-btn {
+  transition:
+    color var(--duration-fast) var(--ease-apple-out),
+    background-color var(--duration-fast) var(--ease-apple-out),
+    transform var(--duration-press) var(--ease-apple-out);
+}
+
+.ld-settings-nav-btn:active {
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {

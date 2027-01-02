@@ -1,16 +1,19 @@
-import React, { startTransition, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { MICRO_TRANSITION, SPRING_CONTROL, SPRING_NAV } from '../../lib/motion';
 import {
   Bell,
   Check,
+  Clock,
   Droplets,
   FileText,
   Layers,
   Monitor,
-  MonitorDown,
   Moon,
-  RefreshCw,
+  Play,
+  Smartphone,
   Sparkles,
+  Square,
   Sun,
   Trash2,
   Upload,
@@ -45,11 +48,13 @@ import { getSupportedTimezones } from '../../lib/datetime';
 const SUPPORTED_TIMEZONES = getSupportedTimezones();
 import {
   BUILTIN_SOUNDS,
+  DEFAULT_ALARM_SOUND_ID,
+  normalizeAlarmSoundId,
   playCountdownBeep,
-  playSoundOnce,
   playStartBeep,
   unlockAudio,
 } from '../../lib/audio';
+import { useSoundPreview } from '../../hooks/useSoundPreview';
 import {
   NotificationPermissionState,
   getNotificationPermission,
@@ -59,8 +64,6 @@ import {
   triggerVibration,
 } from '../../lib/notifications';
 import { isWakeLockSupported } from '../../lib/wakeLock';
-import { usePWAUpdate } from '../../hooks/usePWAUpdate';
-import { PWAInstallButton } from '../common/PWAInstallButton';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
 import { BackupPanel } from '../backup/BackupPanel';
@@ -70,13 +73,16 @@ import { WallpaperSettingsPanel } from './WallpaperSettingsPanel';
 import { SidebarOrderPanel } from './SidebarOrderPanel';
 import { BottomNavOrderPanel } from './BottomNavOrderPanel';
 import { ThemePalettePanel } from './ThemePalettePanel';
-import {
-  clearStoredNationalDataset,
-  loadStoredNationalDataset,
-  parseVerifiedNationalDatasetFile,
-  saveStoredNationalDataset,
-  VERIFIED_NATIONAL_DATASETS,
-} from '../../lib/nationalEvents';
+import { SettingsNavItem, SettingsSectionNav } from './SettingsSectionNav';
+
+const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
+  { id: 'navigation', label: 'Navigation', domId: 'settings-navigation' },
+  { id: 'appearance', label: 'Appearance', domId: 'settings-appearance' },
+  { id: 'theme-colors', label: 'Theme Colors', domId: 'settings-theme-colors' },
+  { id: 'workspace', label: 'Workspace', domId: 'settings-workspace' },
+  { id: 'audio', label: 'Audio', domId: 'settings-audio' },
+  { id: 'sync-backup', label: 'Sync & Backup', domId: 'settings-sync-backup' },
+] as const;
 
 interface SettingsModuleProps {
   settings: AppSettings;
@@ -174,31 +180,21 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
     null
   );
   const [confirmClearAll, setConfirmClearAll] = useState(false);
-  const [nationalDataset, setNationalDataset] = useState(() => loadStoredNationalDataset());
-  const [swSecondsDraft, setSwSecondsDraft] = useState(() =>
-    String(settings.stopwatchPreStartSeconds)
-  );
-  const [tmSecondsDraft, setTmSecondsDraft] = useState(() =>
-    String(settings.timerPreStartSeconds)
-  );
-
-  React.useEffect(() => {
-    setSwSecondsDraft(String(settings.stopwatchPreStartSeconds));
-  }, [settings.stopwatchPreStartSeconds]);
-
-  React.useEffect(() => {
-    setTmSecondsDraft(String(settings.timerPreStartSeconds));
-  }, [settings.timerPreStartSeconds]);
 
   const prefersReduced = useReducedMotion();
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const statusTimerRef = useRef<number | null>(null);
-  const pwaUpdate = usePWAUpdate();
+  const programmaticTimerRef = useRef<number | null>(null);
+  const programmaticTargetRef = useRef<string | null>(null);
+  const pendingJumpRafRef = useRef<number | null>(null);
   const vibrationSupported = isVibrationSupported();
   const wakeLockSupported = isWakeLockSupported();
   // Hydrate far-below-fold heavy panels in chained frame-yielding stages after
   // the 160ms route enter animation settles so Settings opening stays smooth.
   const [mountStage, setMountStage] = useState<0 | 1 | 2 | 3>(0);
   const [tzListExpanded, setTzListExpanded] = useState(false);
+  const [activeSectionId, setActiveSectionId] = useState<string>('navigation');
+  const [isRailStuck, setIsRailStuck] = useState(false);
 
   useEffect(() => {
     if (mountStage >= 3) return;
@@ -223,12 +219,164 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
   }, [mountStage]);
 
   useEffect(() => {
+    const rootEl = rootRef.current;
+    if (!rootEl) return;
+    const scrollContainer = rootEl.closest('.ld-scroll-region') as HTMLElement | null;
+    const target: HTMLElement | Window = scrollContainer ?? window;
+
+    let rafId: number | null = null;
+
+    const releaseProgrammaticLock = () => {
+      programmaticTargetRef.current = null;
+      if (programmaticTimerRef.current !== null) {
+        window.clearTimeout(programmaticTimerRef.current);
+        programmaticTimerRef.current = null;
+      }
+    };
+
+    const computeActive = () => {
+      rafId = null;
+      const scrollTop = scrollContainer ? scrollContainer.scrollTop : window.scrollY;
+      setIsRailStuck(scrollTop > 48);
+
+      if (programmaticTargetRef.current) {
+        return;
+      }
+
+      if (scrollTop <= 16) {
+        setActiveSectionId((prev) => (prev === 'navigation' ? prev : 'navigation'));
+        return;
+      }
+
+      const containerTop = scrollContainer ? scrollContainer.getBoundingClientRect().top : 0;
+      const viewportHeight = scrollContainer
+        ? scrollContainer.clientHeight
+        : window.innerHeight;
+      const scrollHeight = scrollContainer
+        ? scrollContainer.scrollHeight
+        : document.documentElement.scrollHeight;
+
+      if (scrollTop + viewportHeight >= scrollHeight - 28) {
+        // Pick the last mounted nav section (never Danger Zone).
+        for (let i = SETTINGS_NAV_ITEMS.length - 1; i >= 0; i -= 1) {
+          if (document.getElementById(SETTINGS_NAV_ITEMS[i].domId)) {
+            const lastId = SETTINGS_NAV_ITEMS[i].id;
+            setActiveSectionId((prev) => (prev === lastId ? prev : lastId));
+            return;
+          }
+        }
+      }
+
+      const activationOffset = 128;
+      let currentId = SETTINGS_NAV_ITEMS[0].id;
+      for (const item of SETTINGS_NAV_ITEMS) {
+        const el = document.getElementById(item.domId);
+        if (!el) continue;
+        const relativeTop = el.getBoundingClientRect().top - containerTop;
+        if (relativeTop <= activationOffset) {
+          currentId = item.id;
+        } else {
+          break;
+        }
+      }
+      setActiveSectionId((prev) => (prev === currentId ? prev : currentId));
+    };
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(computeActive);
+      }
+    };
+
+    const onUserInteract = () => {
+      if (programmaticTargetRef.current) {
+        releaseProgrammaticLock();
+      }
+    };
+
+    target.addEventListener('scroll', onScroll, { passive: true });
+    target.addEventListener('wheel', onUserInteract, { passive: true });
+    target.addEventListener('touchstart', onUserInteract, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    onScroll();
+
+    return () => {
+      target.removeEventListener('scroll', onScroll);
+      target.removeEventListener('wheel', onUserInteract);
+      target.removeEventListener('touchstart', onUserInteract);
+      window.removeEventListener('resize', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [mountStage]);
+
+  useEffect(() => {
     return () => {
       if (statusTimerRef.current !== null) {
         window.clearTimeout(statusTimerRef.current);
       }
+      if (programmaticTimerRef.current !== null) {
+        window.clearTimeout(programmaticTimerRef.current);
+      }
+      if (pendingJumpRafRef.current !== null) {
+        window.cancelAnimationFrame(pendingJumpRafRef.current);
+      }
     };
   }, []);
+
+  const handleJumpToSection = useCallback(
+    (sectionId: string) => {
+      const targetItem = SETTINGS_NAV_ITEMS.find((item) => item.id === sectionId);
+      if (!targetItem) return;
+
+      if (pendingJumpRafRef.current !== null) {
+        window.cancelAnimationFrame(pendingJumpRafRef.current);
+        pendingJumpRafRef.current = null;
+      }
+      if (programmaticTimerRef.current !== null) {
+        window.clearTimeout(programmaticTimerRef.current);
+        programmaticTimerRef.current = null;
+      }
+
+      setActiveSectionId(sectionId);
+      programmaticTargetRef.current = sectionId;
+      programmaticTimerRef.current = window.setTimeout(() => {
+        programmaticTargetRef.current = null;
+        programmaticTimerRef.current = null;
+      }, prefersReduced ? 80 : 650);
+
+      const scrollNow = () => {
+        const el = document.getElementById(targetItem.domId);
+        if (el) {
+          el.scrollIntoView({
+            behavior: prefersReduced ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }
+      };
+
+      if (mountStage < 3) {
+        setMountStage(3);
+        pendingJumpRafRef.current = window.requestAnimationFrame(() => {
+          pendingJumpRafRef.current = window.requestAnimationFrame(() => {
+            pendingJumpRafRef.current = null;
+            scrollNow();
+          });
+        });
+      } else {
+        scrollNow();
+      }
+    },
+    [mountStage, prefersReduced]
+  );
+
+  const defaultSoundPreview = useSoundPreview({
+    soundId: normalizeAlarmSoundId(
+      settings.defaultAlarmSound,
+      Boolean(settings.customSoundDataUrl)
+    ),
+    customSoundDataUrl: settings.customSoundDataUrl,
+    volume: settings.soundVolume,
+  });
 
   const showStatus = (kind: 'ok' | 'error', text: string) => {
     setStatusMessage({ kind, text });
@@ -279,20 +427,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
   };
 
 
-
-  const handleCheckUpdates = async () => {
-    const result = await pwaUpdate.checkForUpdates();
-    if (result === 'updated') {
-      showStatus('ok', 'A new update is ready. Use the update prompt to reload safely.');
-    } else if (result === 'up-to-date') {
-      showStatus('ok', 'You are already running the latest cached version of LifeDesk.');
-    } else if (result === 'offline') {
-      showStatus('error', 'You are currently offline. Connect to the internet to check for updates.');
-    } else {
-      showStatus('error', 'Service worker updates are not supported in this browser mode.');
-    }
-  };
-
   const handleUploadCustomSound = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -318,15 +452,22 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
 
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-8 pb-12">
-      <header className="border-b border-[var(--border-muted)] pb-4">
-        <h1 className="font-display text-xl font-bold tracking-tight text-[var(--text-primary)]">
+    <div ref={rootRef} className="mx-auto w-full max-w-5xl space-y-6 pb-12">
+      <header className="space-y-1">
+        <h1 className="font-display text-[22px] sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
           Settings
         </h1>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        <p className="text-xs text-[var(--text-secondary)]">
           All preferences and workspace records are stored locally in IndexedDB on this device.
         </p>
       </header>
+
+      <SettingsSectionNav
+        items={SETTINGS_NAV_ITEMS}
+        activeId={activeSectionId}
+        isStuck={isRailStuck}
+        onSelect={handleJumpToSection}
+      />
 
       <AnimatePresence>
         {statusMessage && (
@@ -336,7 +477,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
+            transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
             className={`flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs font-medium ${
               statusMessage.kind === 'ok'
                 ? 'border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success-text)]'
@@ -358,11 +499,23 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
         )}
       </AnimatePresence>
 
-      {/* Group 1: Navigation (Side-by-Side on Desktop/Tablet, Stacked on Narrow Screens) */}
-      <div className="space-y-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          Navigation
-        </p>
+      {/* Section 1: Navigation */}
+      <section
+        id="settings-navigation"
+        aria-labelledby="settings-heading-navigation"
+        className="scroll-mt-[4.75rem] sm:scroll-mt-[5.25rem] space-y-3"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-muted)]/70 pb-2">
+          <h2
+            id="settings-heading-navigation"
+            className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+          >
+            Navigation
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Sidebar &amp; bottom bar layout
+          </p>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
           <section className="ld-frosted-surface flex flex-col rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-3">
             <div className="space-y-0.5">
@@ -396,278 +549,338 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             />
           </section>
         </div>
-      </div>
+      </section>
 
-      {/* Group 2: Appearance & Theme */}
-      <div className="space-y-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          Appearance &amp; Theme
-        </p>
+      {/* Section 2: Appearance */}
+      <section
+        id="settings-appearance"
+        aria-labelledby="settings-heading-appearance"
+        className="scroll-mt-[4.75rem] sm:scroll-mt-[5.25rem] space-y-3.5"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-muted)]/70 pb-2">
+          <h2
+            id="settings-heading-appearance"
+            className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+          >
+            Appearance
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Color mode, UI material &amp; background
+          </p>
+        </div>
 
         {/* Appearance (Light / Dark / System) */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 Color Mode
               </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Currently displaying{' '}
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Displaying{' '}
                 <strong className="font-medium text-[var(--text-primary)]">
                   {isDarkActive ? 'Dark' : 'Light'} mode
                 </strong>
                 {settings.theme === 'system' ? ' (following your device preference).' : '.'}
               </p>
             </div>
+            <LayoutGroup id="settings-theme-mode">
+              <div
+                role="radiogroup"
+                aria-label="Color mode"
+                className="ld-segmented relative inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] p-1 gap-0.5"
+              >
+                {(
+                  [
+                    { id: 'light' as ThemeMode, label: 'Light', icon: <Sun className="h-3.5 w-3.5" /> },
+                    { id: 'dark' as ThemeMode, label: 'Dark', icon: <Moon className="h-3.5 w-3.5" /> },
+                    { id: 'system' as ThemeMode, label: 'System', icon: <Monitor className="h-3.5 w-3.5" /> },
+                  ]
+                ).map((opt) => {
+                  const active = settings.theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onUpdateSettings({ theme: opt.id })}
+                      className={`relative z-10 inline-flex h-7.5 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-[color,background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.97] cursor-pointer ${
+                        active
+                          ? 'text-[var(--accent-primary-fg)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/70 hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="settings-theme-thumb"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                          className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {opt.icon}
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
+          </div>
+        </section>
+
+        {/* UI Material (Default / Liquid Glass / Frosted Glass) */}
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              UI Material
+            </h2>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Preserves your color palette and background
+            </p>
+          </div>
+
+          <LayoutGroup id="settings-material-cards">
             <div
               role="radiogroup"
-              aria-label="Color mode"
-              className="ld-segmented relative inline-flex flex-wrap rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] p-1 gap-1"
+              aria-label="UI Material"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
             >
               {(
                 [
-                  { id: 'light' as ThemeMode, label: 'Light', icon: <Sun className="h-3.5 w-3.5" /> },
-                  { id: 'dark' as ThemeMode, label: 'Dark', icon: <Moon className="h-3.5 w-3.5" /> },
-                  { id: 'system' as ThemeMode, label: 'System', icon: <Monitor className="h-3.5 w-3.5" /> },
+                  {
+                    id: 'default' as UiMaterial,
+                    title: 'Default',
+                    subtitle: 'Solid, crisp surfaces with classic contrast.',
+                    icon: <Layers className="h-3.5 w-3.5" />,
+                  },
+                  {
+                    id: 'liquid-glass' as UiMaterial,
+                    title: 'Liquid Glass',
+                    subtitle: 'Glossy translucent glass and dimensional numerals.',
+                    icon: <Droplets className="h-3.5 w-3.5" />,
+                  },
+                  {
+                    id: 'frosted-glass' as UiMaterial,
+                    title: 'Frosted Glass',
+                    subtitle: 'Soft matte diffused blur with restrained depth.',
+                    icon: <Sparkles className="h-3.5 w-3.5" />,
+                  },
                 ]
               ).map((opt) => {
-                const active = settings.theme === opt.id;
+                const activeMaterial: UiMaterial = settings.uiMaterial ?? 'default';
+                const active = activeMaterial === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => onUpdateSettings({ theme: opt.id })}
-                    className={`relative z-10 inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer ${
+                    onClick={() => onUpdateSettings({ uiMaterial: opt.id })}
+                    className={`group relative flex flex-col text-left rounded-xl border p-2.5 transition-[border-color,background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.985] cursor-pointer ${
                       active
-                        ? 'text-[var(--accent-primary-fg)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/8'
+                        : 'border-[var(--border-muted)] bg-[var(--app-background)]/70 hover:border-[var(--accent-primary)]/45 hover:bg-[var(--surface-hover)]/45'
                     }`}
                   >
                     {active && (
-                      <span
-                        className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)] transition-opacity duration-150"
+                      <motion.span
+                        layoutId="settings-material-active-ring"
+                        transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
                         aria-hidden="true"
+                        className="pointer-events-none absolute -inset-px rounded-xl ring-1.5 ring-[var(--accent-primary)]/75"
                       />
                     )}
-                    {opt.icon}
-                    {opt.label}
+                    {/* Compact Material Preview Thumbnail */}
+                    <div
+                      aria-hidden="true"
+                      className="relative mb-2.5 h-14 w-full overflow-hidden rounded-lg border border-[var(--border-muted)]"
+                      style={{
+                        backgroundColor: 'var(--app-background)',
+                        backgroundImage:
+                          opt.id === 'default'
+                            ? undefined
+                            : opt.id === 'frosted-glass'
+                            ? 'radial-gradient(85% 75% at 18% 22%, var(--ld-frosted-ambient-primary) 0%, transparent 72%), radial-gradient(80% 72% at 84% 78%, var(--ld-frosted-ambient-secondary) 0%, transparent 72%)'
+                            : 'radial-gradient(circle at 20% 25%, var(--ld-ambient-primary) 0%, transparent 65%), radial-gradient(circle at 82% 78%, var(--ld-ambient-secondary) 0%, transparent 65%)',
+                      }}
+                    >
+                      {/* Mini Sidebar */}
+                      <div
+                        className="absolute inset-y-1.5 left-1.5 w-7 rounded-[5px] border flex flex-col gap-1 p-1"
+                        style={
+                          opt.id === 'liquid-glass'
+                            ? {
+                                backgroundColor: 'var(--ld-liquid-sidebar-bg)',
+                                backgroundImage:
+                                  'radial-gradient(120% 60% at 20% 0%, var(--ld-liquid-caustic) 0%, transparent 62%), linear-gradient(155deg, var(--ld-liquid-sheen-top) 0%, transparent 65%, var(--ld-liquid-tint-soft) 100%)',
+                                borderColor: 'var(--ld-liquid-border)',
+                                boxShadow:
+                                  'inset 0 1px 0 var(--ld-liquid-specular), inset 0 0 0 1px var(--ld-liquid-inner-rim)',
+                              }
+                            : opt.id === 'frosted-glass'
+                            ? {
+                                backgroundColor: 'var(--ld-frosted-sidebar-bg)',
+                                borderColor: 'var(--ld-frosted-border)',
+                                boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
+                              }
+                            : {
+                                backgroundColor: 'var(--sidebar-background)',
+                                borderColor: 'var(--border-muted)',
+                              }
+                        }
+                      >
+                        <span
+                          className="h-1 w-full rounded-sm"
+                          style={{ backgroundColor: 'var(--accent-primary)', opacity: 0.85 }}
+                        />
+                        <span
+                          className="h-1 w-4/5 rounded-sm"
+                          style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }}
+                        />
+                      </div>
+
+                      {/* Mini Topbar */}
+                      <div
+                        className="absolute top-1.5 right-1.5 left-10 h-3.5 rounded-[5px] border flex items-center justify-between px-1.5"
+                        style={
+                          opt.id === 'liquid-glass'
+                            ? {
+                                backgroundColor: 'var(--ld-liquid-topbar-bg)',
+                                backgroundImage:
+                                  'radial-gradient(80% 130% at 15% 0%, var(--ld-liquid-caustic) 0%, transparent 65%), linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 80%)',
+                                borderColor: 'var(--ld-liquid-border)',
+                                boxShadow:
+                                  'inset 0 1px 0 var(--ld-liquid-specular), inset 0 -1px 0 var(--ld-liquid-refract-bottom)',
+                              }
+                            : opt.id === 'frosted-glass'
+                            ? {
+                                backgroundColor: 'var(--ld-frosted-topbar-bg)',
+                                borderColor: 'var(--ld-frosted-border)',
+                                boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
+                              }
+                            : {
+                                backgroundColor: 'var(--topbar-background)',
+                                borderColor: 'var(--border-muted)',
+                              }
+                        }
+                      >
+                        <span
+                          className="h-1 w-5 rounded-sm"
+                          style={{ backgroundColor: 'var(--text-primary)', opacity: 0.42 }}
+                        />
+                        <span
+                          className="h-1.5 w-3 rounded-sm"
+                          style={{ backgroundColor: 'var(--accent-primary)' }}
+                        />
+                      </div>
+
+                      {/* Mini Content Card */}
+                      <div
+                        className="absolute top-6 right-1.5 bottom-1.5 left-10 rounded-[5px] border px-1.5 flex items-center justify-between"
+                        style={
+                          opt.id === 'frosted-glass'
+                            ? {
+                                backgroundColor: 'var(--ld-frosted-card-bg)',
+                                borderColor: 'var(--ld-frosted-border)',
+                                boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
+                              }
+                            : {
+                                backgroundColor: 'var(--surface-card)',
+                                borderColor: 'var(--border-muted)',
+                              }
+                        }
+                      >
+                        <span
+                          className="h-1.5 w-7 rounded-sm"
+                          style={{ backgroundColor: 'var(--text-primary)', opacity: 0.4 }}
+                        />
+                        {opt.id === 'liquid-glass' ? (
+                          <span
+                            className="font-mono text-[9px] font-bold tracking-tight"
+                            style={{
+                              color: 'var(--accent-primary)',
+                              textShadow: '0 1px 6px color-mix(in srgb, var(--accent-primary) 45%, transparent)',
+                            }}
+                          >
+                            12:45
+                          </span>
+                        ) : (
+                          <span
+                            className="h-1.5 w-4 rounded-sm"
+                            style={{ backgroundColor: 'var(--accent-secondary)', opacity: 0.45 }}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                        <span className={active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : 'text-[var(--text-secondary)]'}>
+                          {opt.icon}
+                        </span>
+                        {opt.title}
+                      </span>
+                      <span
+                        className={`inline-flex h-4 w-4 items-center justify-center rounded-full shrink-0 transition-[opacity,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] ${
+                          active
+                            ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] opacity-100 scale-100'
+                            : 'border border-[var(--border-muted)] opacity-45 scale-90'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {active && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                      {opt.subtitle}
+                    </p>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </LayoutGroup>
         </section>
 
-        {/* UI Material (Default / Liquid Glass / Frosted Glass) */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0 space-y-0.5">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                UI Material
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Choose the surface finish across navigation, chrome, dialogs, and controls. Preserves your color palette and wallpaper.
-              </p>
-            </div>
-          </div>
+        {/* Background Appearance (compact inline row) */}
+        {mountStage >= 2 && (
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4">
 
-          <div
-            role="radiogroup"
-            aria-label="UI Material"
-            className="grid grid-cols-1 md:grid-cols-3 gap-3"
+          <WallpaperSettingsPanel
+            wallpaper={settings.wallpaper}
+            assets={wallpaperAssets}
+            isDarkActive={isDarkActive}
+            onUpdateWallpaper={(next: WallpaperSettings) => onUpdateSettings({ wallpaper: next })}
+            onSaveAsset={onSaveWallpaperAsset}
+            onDeleteAsset={onDeleteWallpaperAsset}
+            onStatus={showStatus}
+          />
+        </section>
+        )}
+      </section>
+
+      {/* Section 3: Theme Colors (ThemePalettePanel studio kept strictly untouched) */}
+      <section
+        id="settings-theme-colors"
+        aria-labelledby="settings-heading-theme-colors"
+        className="scroll-mt-[4.75rem] sm:scroll-mt-[5.25rem] space-y-3.5"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-muted)]/70 pb-2">
+          <h2
+            id="settings-heading-theme-colors"
+            className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
           >
-            {(
-              [
-                {
-                  id: 'default' as UiMaterial,
-                  title: 'Default',
-                  subtitle: 'Solid, crisp surfaces with standard borders and classic contrast.',
-                  icon: <Layers className="h-3.5 w-3.5" />,
-                },
-                {
-                  id: 'liquid-glass' as UiMaterial,
-                  title: 'Liquid Glass',
-                  subtitle: 'Translucent glass chrome with specular edges, subtle refraction sheen, and readable content cards.',
-                  icon: <Droplets className="h-3.5 w-3.5" />,
-                },
-                {
-                  id: 'frosted-glass' as UiMaterial,
-                  title: 'Frosted Glass',
-                  subtitle: 'Soft matte diffused blur across navigation, dialogs, floating panels, and dashboard cards.',
-                  icon: <Sparkles className="h-3.5 w-3.5" />,
-                },
-              ]
-            ).map((opt) => {
-              const activeMaterial: UiMaterial = settings.uiMaterial ?? 'default';
-              const active = activeMaterial === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onUpdateSettings({ uiMaterial: opt.id })}
-                  className={`group relative flex flex-col text-left rounded-xl border p-3 transition-all cursor-pointer ${
-                    active
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/8 ring-1 ring-[var(--accent-primary)]/35'
-                      : 'border-[var(--border-muted)] bg-[var(--app-background)]/75 hover:border-[var(--accent-primary)]/45 hover:bg-[var(--surface-hover)]/45'
-                  }`}
-                >
-                  {/* Mini Visual Material Thumbnail */}
-                  <div
-                    aria-hidden="true"
-                    className="relative mb-3 h-20 w-full overflow-hidden rounded-lg border border-[var(--border-muted)]"
-                    style={{
-                      backgroundColor: 'var(--app-background)',
-                      backgroundImage:
-                        opt.id === 'default'
-                          ? undefined
-                          : opt.id === 'frosted-glass'
-                          ? 'radial-gradient(85% 75% at 18% 22%, var(--ld-frosted-ambient-primary) 0%, transparent 72%), radial-gradient(80% 72% at 84% 78%, var(--ld-frosted-ambient-secondary) 0%, transparent 72%)'
-                          : 'radial-gradient(circle at 20% 25%, var(--ld-ambient-primary) 0%, transparent 65%), radial-gradient(circle at 82% 78%, var(--ld-ambient-secondary) 0%, transparent 65%)',
-                    }}
-                  >
-                    {/* Mini Sidebar */}
-                    <div
-                      className="absolute inset-y-1.5 left-1.5 w-9 rounded-md border flex flex-col gap-1 p-1.5"
-                      style={
-                        opt.id === 'liquid-glass'
-                          ? {
-                              backgroundColor: 'var(--ld-liquid-sidebar-bg)',
-                              backgroundImage:
-                                'radial-gradient(120% 60% at 20% 0%, var(--ld-liquid-caustic) 0%, transparent 62%), linear-gradient(155deg, var(--ld-liquid-sheen-top) 0%, transparent 65%, var(--ld-liquid-tint-soft) 100%)',
-                              borderColor: 'var(--ld-liquid-border)',
-                              boxShadow:
-                                'inset 0 1px 0 var(--ld-liquid-specular), inset 0 0 0 1px var(--ld-liquid-inner-rim)',
-                            }
-                          : opt.id === 'frosted-glass'
-                          ? {
-                              backgroundColor: 'var(--ld-frosted-sidebar-bg)',
-                              borderColor: 'var(--ld-frosted-border)',
-                              boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
-                            }
-                          : {
-                              backgroundColor: 'var(--sidebar-background)',
-                              borderColor: 'var(--border-muted)',
-                            }
-                      }
-                    >
-                      <span
-                        className="h-1.5 w-full rounded-sm"
-                        style={{ backgroundColor: 'var(--accent-primary)', opacity: 0.85 }}
-                      />
-                      <span
-                        className="h-1.5 w-4/5 rounded-sm"
-                        style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.3 }}
-                      />
-                      <span
-                        className="h-1.5 w-3/5 rounded-sm"
-                        style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.22 }}
-                      />
-                    </div>
+            Theme Colors
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Independent Light &amp; Dark palettes
+          </p>
+        </div>
 
-                    {/* Mini Topbar */}
-                    <div
-                      className="absolute top-1.5 right-1.5 left-12 h-4 rounded-md border flex items-center justify-between px-1.5"
-                      style={
-                        opt.id === 'liquid-glass'
-                          ? {
-                              backgroundColor: 'var(--ld-liquid-topbar-bg)',
-                              backgroundImage:
-                                'radial-gradient(80% 130% at 15% 0%, var(--ld-liquid-caustic) 0%, transparent 65%), linear-gradient(180deg, var(--ld-liquid-sheen-top) 0%, transparent 80%)',
-                              borderColor: 'var(--ld-liquid-border)',
-                              boxShadow:
-                                'inset 0 1px 0 var(--ld-liquid-specular), inset 0 -1px 0 var(--ld-liquid-refract-bottom)',
-                            }
-                          : opt.id === 'frosted-glass'
-                          ? {
-                              backgroundColor: 'var(--ld-frosted-topbar-bg)',
-                              borderColor: 'var(--ld-frosted-border)',
-                              boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
-                            }
-                          : {
-                              backgroundColor: 'var(--topbar-background)',
-                              borderColor: 'var(--border-muted)',
-                            }
-                      }
-                    >
-                      <span
-                        className="h-1.5 w-6 rounded-sm"
-                        style={{ backgroundColor: 'var(--text-primary)', opacity: 0.4 }}
-                      />
-                      <span
-                        className="h-2 w-4 rounded-sm"
-                        style={{ backgroundColor: 'var(--accent-primary)' }}
-                      />
-                    </div>
-
-                    {/* Mini Content Card */}
-                    <div
-                      className="absolute top-7 right-1.5 bottom-1.5 left-12 rounded-md border p-1.5 flex flex-col justify-between"
-                      style={
-                        opt.id === 'frosted-glass'
-                          ? {
-                              backgroundColor: 'var(--ld-frosted-card-bg)',
-                              borderColor: 'var(--ld-frosted-border)',
-                              boxShadow: 'inset 0 0 0 1px var(--ld-frosted-inner-edge)',
-                            }
-                          : {
-                              backgroundColor: 'var(--surface-card)',
-                              borderColor: 'var(--border-muted)',
-                            }
-                      }
-                    >
-                      <span
-                        className="h-1.5 w-10 rounded-sm"
-                        style={{ backgroundColor: 'var(--text-primary)', opacity: 0.45 }}
-                      />
-                      <div className="flex gap-1">
-                        <span
-                          className="h-2 w-6 rounded-sm"
-                          style={{ backgroundColor: 'var(--accent-secondary)', opacity: 0.45 }}
-                        />
-                        <span
-                          className="h-2 w-4 rounded-sm"
-                          style={{ backgroundColor: 'var(--text-secondary)', opacity: 0.2 }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                      <span className={active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : 'text-[var(--text-secondary)]'}>
-                        {opt.icon}
-                      </span>
-                      {opt.title}
-                    </span>
-                    {active && (
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shrink-0">
-                        <Check className="h-2.5 w-2.5 stroke-[3]" />
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                    {opt.subtitle}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Custom Color Palette (Independent Light & Dark Themes) */}
         <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
-          <div className="space-y-0.5">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Theme Colors
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Customize Light Mode and Dark Mode colors independently across backgrounds, sidebars, cards, accents, text, borders, and alerts. Changes preview live and save locally.
-            </p>
-          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Customize Light Mode and Dark Mode colors independently across backgrounds, sidebars, cards, accents, text, borders, and alerts. Changes preview live and save locally.
+          </p>
 
           {mountStage >= 1 ? (
             <ThemePalettePanel
@@ -685,62 +898,54 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             <div className="h-[180px] rounded-xl border border-[var(--border-muted)]/60 bg-[var(--app-background)]/40" aria-hidden="true" />
           )}
         </section>
-
-        {/* Background Appearance */}
-        {mountStage >= 2 && (
-        <section className="ld-frosted-surface ld-perf-section rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
-          <div className="space-y-0.5">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Background Appearance
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Choose No Background (default), a Solid Background color, or a Photo Background from your device.
-            </p>
-          </div>
-
-          <WallpaperSettingsPanel
-            wallpaper={settings.wallpaper}
-            assets={wallpaperAssets}
-            isDarkActive={isDarkActive}
-            onUpdateWallpaper={(next: WallpaperSettings) => onUpdateSettings({ wallpaper: next })}
-            onSaveAsset={onSaveWallpaperAsset}
-            onDeleteAsset={onDeleteWallpaperAsset}
-            onStatus={showStatus}
-          />
-        </section>
-        )}
-      </div>
+      </section>
 
       {mountStage >= 3 && (
       <>
-      {/* Group 3: Workspace & Preferences */}
-      <div className="ld-perf-section space-y-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          Workspace &amp; Editor
-        </p>
+      {/* Section 4: Workspace (Phase 3) */}
+      <section
+        id="settings-workspace"
+        aria-labelledby="settings-heading-workspace"
+        className="scroll-mt-[4.75rem] sm:scroll-mt-[5.25rem] space-y-3.5"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-muted)]/70 pb-2">
+          <h2
+            id="settings-heading-workspace"
+            className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+          >
+            Workspace
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Date &amp; time, calendar, notes &amp; timer defaults
+          </p>
+        </div>
 
-        {/* Date & Time */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
-          <div className="space-y-0.5">
+        {/* Date & Time Preferences (compact responsive 2–3 column grid) */}
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4 space-y-3.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
               Date &amp; Time
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Regional formatting, time zone, and default Calendar behavior.
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Regional formatting, time zone &amp; Calendar default
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3.5 border-t border-[var(--border-muted)]/70 pt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-t border-[var(--border-muted)]/70 pt-3.5">
             <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+              <label
+                htmlFor="settings-time-format"
+                className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5"
+              >
                 Time Format
               </label>
               <select
+                id="settings-time-format"
                 value={settings.timeFormat}
                 onChange={(e) =>
                   onUpdateSettings({ timeFormat: e.target.value as '12h' | '24h' })
                 }
-                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] transition-[border-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] focus:border-[var(--focus-ring)] focus:outline-none"
               >
                 <option value="12h">12-hour (e.g., 2:30 PM)</option>
                 <option value="24h">24-hour (e.g., 14:30)</option>
@@ -748,15 +953,19 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+              <label
+                htmlFor="settings-date-format"
+                className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5"
+              >
                 Date Format
               </label>
               <select
+                id="settings-date-format"
                 value={settings.dateFormat}
                 onChange={(e) =>
                   onUpdateSettings({ dateFormat: e.target.value as DateFormatOption })
                 }
-                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] transition-[border-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] focus:border-[var(--focus-ring)] focus:outline-none"
               >
                 <option value="MMM D, YYYY">Dec 26, 2026 (MMM D, YYYY)</option>
                 <option value="DD/MM/YYYY">26/12/2026 (DD/MM/YYYY)</option>
@@ -766,32 +975,40 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+              <label
+                htmlFor="settings-first-day"
+                className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5"
+              >
                 First Day of Week
               </label>
               <select
+                id="settings-first-day"
                 value={String(settings.firstDayOfWeek)}
                 onChange={(e) =>
                   onUpdateSettings({ firstDayOfWeek: Number(e.target.value) as 0 | 1 })
                 }
-                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] transition-[border-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] focus:border-[var(--focus-ring)] focus:outline-none"
               >
                 <option value="0">Sunday</option>
                 <option value="1">Monday</option>
               </select>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+            <div className="sm:col-span-2 lg:col-span-2">
+              <label
+                htmlFor="settings-timezone"
+                className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5"
+              >
                 Active Time Zone
               </label>
               <select
+                id="settings-timezone"
                 value={settings.timezone}
                 onFocus={() => setTzListExpanded(true)}
                 onMouseDown={() => setTzListExpanded(true)}
                 onKeyDown={() => setTzListExpanded(true)}
                 onChange={(e) => onUpdateSettings({ timezone: e.target.value })}
-                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] transition-[border-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] focus:border-[var(--focus-ring)] focus:outline-none"
               >
                 {tzListExpanded ? (
                   SUPPORTED_TIMEZONES.map((tz) => (
@@ -806,15 +1023,19 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+              <label
+                htmlFor="settings-calendar-view"
+                className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5"
+              >
                 Default Calendar View
               </label>
               <select
+                id="settings-calendar-view"
                 value={settings.calendarDefaultView}
                 onChange={(e) =>
                   onUpdateSettings({ calendarDefaultView: e.target.value as CalendarViewMode })
                 }
-                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] transition-[border-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] focus:border-[var(--focus-ring)] focus:outline-none"
               >
                 <option value="day">Day view</option>
                 <option value="week">Week view</option>
@@ -822,150 +1043,121 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               </select>
             </div>
           </div>
-
-          {/* Calendar National Events Setting (Default OFF) */}
-          <div className="border-t border-[var(--border-muted)]/70 pt-4 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-[var(--text-primary)]">
-                  Show National Events in Calendar
-                </p>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  Off by default. Displays verified national events separately from your personal events.
-                </p>
-              </div>
-              <AnimatedSwitch
-                checked={Boolean(settings.showNationalEvents)}
-                onChange={(checked) => onUpdateSettings({ showNationalEvents: checked })}
-                ariaLabel="Show National Events in Calendar"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
-              <span className="min-w-0">
-                {nationalDataset && nationalDataset.events.length > 0
-                  ? `Loaded verified dataset: ${nationalDataset.countryName} (${nationalDataset.events.length} events)`
-                  : VERIFIED_NATIONAL_DATASETS.length > 0
-                  ? `Verified dataset ready (${VERIFIED_NATIONAL_DATASETS.length} active)`
-                  : 'No verified national holiday dataset is bundled. Import an official .ics or .json holiday file to display verified dates.'}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <label className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--input-border)] bg-[var(--surface-elevated)] px-2.5 text-[11px] font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer">
-                  <Upload className="h-3 w-3" />
-                  Load Verified File
-                  <input
-                    type="file"
-                    accept=".ics,.json,text/calendar,application/json"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        if (typeof reader.result !== 'string') return;
-                        const parsed = parseVerifiedNationalDatasetFile(
-                          file.name,
-                          reader.result,
-                          settings.timezone
-                        );
-                        if (!parsed) {
-                          showStatus(
-                            'error',
-                            'Could not load valid verified events from that file.'
-                          );
-                          return;
-                        }
-                        saveStoredNationalDataset(parsed);
-                        setNationalDataset(parsed);
-                        showStatus(
-                          'ok',
-                          `Loaded ${parsed.events.length} verified national events from ${file.name}.`
-                        );
-                      };
-                      reader.readAsText(file);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                {nationalDataset && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearStoredNationalDataset();
-                      setNationalDataset(null);
-                      showStatus('ok', 'Cleared stored national event dataset.');
-                    }}
-                    className="h-8 rounded-md px-2 text-[11px] font-medium text-[var(--color-error-text)] hover:bg-[var(--color-error-soft)] cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
         </section>
 
-        {/* Notes Editor */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <FileText className="mt-0.5 h-4 w-4 text-[var(--text-secondary)] shrink-0" />
-              <div className="min-w-0">
+        {/* Grouped Workspace Preferences: Notes Editor & Device Preferences */}
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] divide-y divide-[var(--border-muted)]/70">
+          {/* Notes Editor */}
+          <div className="p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              Notes Editor
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
                 <label
                   htmlFor="settings-autocorrect-switch"
-                  className="block text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
+                  className="block text-xs font-medium text-[var(--text-primary)] cursor-pointer"
                 >
                   Notes Editor · Autocorrect &amp; Spellcheck
                 </label>
-                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  Uses your browser or OS autocorrect without altering cursor position or undo/redo.
+                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                  Uses your browser or OS autocorrect and spellcheck without altering cursor position or undo/redo.
                 </p>
               </div>
+              <AnimatedSwitch
+                id="settings-autocorrect-switch"
+                checked={settings.notesAutoCorrectEnabled !== false}
+                onChange={(checked) =>
+                  onUpdateSettings({ notesAutoCorrectEnabled: checked })
+                }
+                ariaLabel="Enable Autocorrect and Spellcheck"
+              />
             </div>
-            <AnimatedSwitch
-              id="settings-autocorrect-switch"
-              checked={settings.notesAutoCorrectEnabled !== false}
-              onChange={(checked) =>
-                onUpdateSettings({ notesAutoCorrectEnabled: checked })
-              }
-              ariaLabel="Enable Autocorrect and Spellcheck"
-            />
+          </div>
+
+          {/* Device Preferences */}
+          <div className="p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <Clock className="h-3.5 w-3.5 shrink-0" />
+              Device Preferences
+            </div>
+
+            {/* Keep Screen Awake During Timers (relocated in Phase 2, single instance) */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
+                  <Smartphone className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                  Keep Screen Awake During Timers
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                  {wakeLockSupported
+                    ? 'Prevents your phone or tablet screen from sleeping while a stopwatch or timer is active.'
+                    : 'Screen Wake Lock is not supported in this browser.'}
+                </p>
+              </div>
+              <AnimatedSwitch
+                checked={settings.keepScreenAwake}
+                onChange={(checked) => onUpdateSettings({ keepScreenAwake: checked })}
+                ariaLabel="Keep Screen Awake During Timers"
+              />
+            </div>
           </div>
         </section>
-      </div>
+      </section>
 
-      {/* Group 4: Notifications & Sound */}
-      <div className="ld-perf-section space-y-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          Notifications &amp; Audio
-        </p>
+      {/* Section 5: Audio (Phase 4) */}
+      <section
+        id="settings-audio"
+        aria-labelledby="settings-heading-audio"
+        className="scroll-mt-[4.75rem] sm:scroll-mt-[5.25rem] space-y-3.5"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-muted)]/70 pb-2">
+          <h2
+            id="settings-heading-audio"
+            className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+          >
+            Audio
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Notifications, alarm sounds &amp; device vibration
+          </p>
+        </div>
 
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 divide-y divide-[var(--border-muted)]/70">
-          {/* Header & Permission Row */}
-          <div className="pb-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Notifications &amp; Alarm Sound
-              </h2>
-            </div>
-
+        {/* Sub-block 1: Permissions & Sound */}
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4 divide-y divide-[var(--border-muted)]/70">
+          {/* Browser Notification Permission (distinct from app sound toggle) */}
+          <div className="pb-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-[var(--text-primary)]">
-                  Browser notification permission:{' '}
-                  <span className="capitalize font-semibold">{notifPerm}</span>
-                </p>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Bell className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Permissions &amp; Sound
+                  </h2>
+                  <span
+                    className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                      notifPerm === 'granted'
+                        ? 'border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success-text)]'
+                        : notifPerm === 'denied'
+                        ? 'border-[var(--color-error-border)] bg-[var(--color-error-soft)] text-[var(--color-error-text)]'
+                        : 'border-[var(--border-muted)] bg-[var(--surface-elevated)]/65 text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Permission: {notifPerm}
+                  </span>
+                </div>
                 <p className="text-[11px] text-[var(--text-secondary)]">
-                  Used for alarms, completed timers, and calendar event reminders.
+                  Browser alerts for alarms, completed timers, and calendar event reminders.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {notifPerm !== 'granted' && notifPerm !== 'unsupported' && (
                   <button
                     type="button"
                     onClick={handleRequestNotifications}
-                    className="h-9 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] cursor-pointer"
+                    className="h-8 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] transition-[background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97] cursor-pointer"
                   >
                     Enable Notifications
                   </button>
@@ -973,7 +1165,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                 <button
                   type="button"
                   onClick={handleTestNotification}
-                  className="h-9 rounded-lg border border-[var(--input-border)] px-3.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  className="h-8 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] transition-[background-color,border-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] hover:bg-[var(--surface-hover)] active:scale-[0.97] cursor-pointer"
                 >
                   Send Test
                 </button>
@@ -981,14 +1173,14 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
             </div>
           </div>
 
-          {/* Sound Alerts & Volume */}
-          <div className="py-4 space-y-4">
+          {/* Application Sound Alerts, Master Volume & Preview Cue Sounds */}
+          <div className="pt-3.5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-[var(--text-primary)]">
                   Enable Sound Alerts
                 </p>
-                <p className="text-[11px] text-[var(--text-secondary)]">
+                <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                   Offline Web Audio beeps for pre-start countdowns, start signals, alarms, and timers.
                 </p>
               </div>
@@ -1002,7 +1194,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label
@@ -1030,9 +1222,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+                <span className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
                   Preview Cue Sounds
-                </label>
+                </span>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -1040,7 +1232,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                       unlockAudio();
                       playCountdownBeep({ force: true, volume: settings.soundVolume });
                     }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] transition-[background-color,border-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] hover:bg-[var(--surface-hover)] active:scale-[0.97] cursor-pointer"
                   >
                     <Volume2 className="h-3.5 w-3.5" />
                     Countdown Beep
@@ -1051,7 +1243,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                       unlockAudio();
                       playStartBeep({ force: true, volume: settings.soundVolume });
                     }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] transition-[background-color,border-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] hover:bg-[var(--surface-hover)] active:scale-[0.97] cursor-pointer"
                   >
                     <Volume2 className="h-3.5 w-3.5" />
                     Start Beep
@@ -1060,20 +1252,46 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Default Sound & Custom Upload */}
-          <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Sub-block 2: Alarm Audio Selector & Custom Upload */}
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Alarm Audio &amp; Custom Upload
+            </h2>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {defaultSoundPreview.isPlaying
+                ? 'Playing preview — click Stop or anywhere else to end'
+                : 'Applies to alarms and completed timers'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 border-t border-[var(--border-muted)]/70 pt-3">
             <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
+              <label
+                htmlFor="settings-default-alarm-sound"
+                className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5"
+              >
                 Default Alarm &amp; Timer Sound
               </label>
-              <div className="flex gap-2">
+              <div ref={defaultSoundPreview.containerRef} className="flex gap-2">
                 <select
-                  value={settings.defaultAlarmSound}
-                  onChange={(e) =>
-                    onUpdateSettings({ defaultAlarmSound: e.target.value as AlarmSoundId })
-                  }
-                  className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
+                  id="settings-default-alarm-sound"
+                  value={normalizeAlarmSoundId(
+                    settings.defaultAlarmSound,
+                    Boolean(settings.customSoundDataUrl)
+                  )}
+                  onChange={(e) => {
+                    const nextSoundId = e.target.value as AlarmSoundId;
+                    onUpdateSettings({ defaultAlarmSound: nextSoundId });
+                    defaultSoundPreview.previewSelectedSound(nextSoundId);
+                  }}
+                  className={`h-9 w-full rounded-lg border bg-[var(--app-background)] px-2.5 text-xs text-[var(--text-primary)] transition-[border-color] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] focus:border-[var(--focus-ring)] focus:outline-none ${
+                    defaultSoundPreview.isPlaying
+                      ? 'border-[var(--accent-primary)]/70'
+                      : 'border-[var(--input-border)]'
+                  }`}
                 >
                   {BUILTIN_SOUNDS.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -1086,17 +1304,21 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                 </select>
                 <button
                   type="button"
-                  onClick={() => {
-                    unlockAudio();
-                    playSoundOnce(settings.defaultAlarmSound, settings.customSoundDataUrl, {
-                      force: true,
-                      volume: settings.soundVolume,
-                    });
-                  }}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--input-border)] text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
-                  title="Preview sound"
+                  onClick={defaultSoundPreview.togglePreview}
+                  aria-pressed={defaultSoundPreview.isPlaying}
+                  aria-label={defaultSoundPreview.isPlaying ? 'Stop sound preview' : 'Preview sound'}
+                  title={defaultSoundPreview.isPlaying ? 'Stop preview' : 'Preview sound'}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-[background-color,border-color,color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.95] cursor-pointer shrink-0 ${
+                    defaultSoundPreview.isPlaying
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]'
+                      : 'border-[var(--input-border)] text-[var(--text-strong)] hover:bg-[var(--surface-hover)]'
+                  }`}
                 >
-                  <Volume2 className="h-4 w-4" />
+                  {defaultSoundPreview.isPlaying ? (
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -1105,8 +1327,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
               <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
                 Custom Audio File (max 3 MB)
               </label>
-              <div className="flex items-center gap-2">
-                <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text-strong)] transition-[background-color,border-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] hover:bg-[var(--surface-hover)] active:scale-[0.97] cursor-pointer">
                   <Upload className="h-3.5 w-3.5" />
                   {settings.customSoundName ? 'Replace Audio' : 'Upload MP3/WAV'}
                   <input
@@ -1117,203 +1339,123 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
                   />
                 </label>
                 {settings.customSoundDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        customSoundName: null,
-                        customSoundDataUrl: null,
-                        defaultAlarmSound: 'chime',
-                      })
-                    }
-                    className="text-xs text-[var(--color-error-text)] hover:underline cursor-pointer"
-                  >
-                    Remove
-                  </button>
+                  <>
+                    <span
+                      className="max-w-[160px] truncate text-[11px] text-[var(--text-secondary)]"
+                      title={settings.customSoundName || undefined}
+                    >
+                      {settings.customSoundName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          customSoundName: null,
+                          customSoundDataUrl: null,
+                          defaultAlarmSound: DEFAULT_ALARM_SOUND_ID,
+                        })
+                      }
+                      className="text-xs font-medium text-[var(--color-error-text)] hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </>
                 )}
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Pre-Start Countdown Defaults */}
-          <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
-                Stopwatch Pre-Start Default
-              </label>
-              <div className="flex items-center gap-2.5">
-                <AnimatedSwitch
-                  id="settings-sw-prestart-switch"
-                  size="sm"
-                  checked={settings.stopwatchPreStartEnabled}
-                  onChange={(checked) =>
-                    onUpdateSettings({ stopwatchPreStartEnabled: checked })
-                  }
-                  ariaLabel="Enable Stopwatch pre-start countdown by default"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  step={1}
-                  min={1}
-                  max={300}
-                  value={swSecondsDraft}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSwSecondsDraft(val);
-                    const n = Math.round(Number(val));
-                    if (val !== '' && Number.isFinite(n) && n >= 1 && n <= 300) {
-                      onUpdateSettings({ stopwatchPreStartSeconds: n });
-                    }
-                  }}
-                  onBlur={() => {
-                    const n = Math.round(Number(swSecondsDraft));
-                    const clamped = Number.isFinite(n) ? Math.max(1, Math.min(300, n)) : 10;
-                    setSwSecondsDraft(String(clamped));
-                    onUpdateSettings({ stopwatchPreStartSeconds: clamped });
-                  }}
-                  className="h-9 w-24 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 font-mono tabular-nums text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
-                />
-                <span className="text-xs text-[var(--text-secondary)]">seconds</span>
-              </div>
+        {/* Sub-block 3: Android Vibration */}
+        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                <Vibrate className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" />
+                Vibration Alerts (Android)
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                {vibrationSupported
+                  ? 'Vibrate supported devices when alarms, timers, or event reminders trigger.'
+                  : 'Vibration API is not exposed by this browser/device.'}
+              </p>
             </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--text-strong)] mb-1.5">
-                Timer Pre-Start Default
-              </label>
-              <div className="flex items-center gap-2.5">
-                <AnimatedSwitch
-                  id="settings-tm-prestart-switch"
-                  size="sm"
-                  checked={settings.timerPreStartEnabled}
-                  onChange={(checked) =>
-                    onUpdateSettings({ timerPreStartEnabled: checked })
-                  }
-                  ariaLabel="Enable Timer pre-start countdown by default"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  step={1}
-                  min={1}
-                  max={300}
-                  value={tmSecondsDraft}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setTmSecondsDraft(val);
-                    const n = Math.round(Number(val));
-                    if (val !== '' && Number.isFinite(n) && n >= 1 && n <= 300) {
-                      onUpdateSettings({ timerPreStartSeconds: n });
-                    }
-                  }}
-                  onBlur={() => {
-                    const n = Math.round(Number(tmSecondsDraft));
-                    const clamped = Number.isFinite(n) ? Math.max(1, Math.min(300, n)) : 10;
-                    setTmSecondsDraft(String(clamped));
-                    onUpdateSettings({ timerPreStartSeconds: clamped });
-                  }}
-                  className="h-9 w-24 rounded-lg border border-[var(--input-border)] bg-[var(--app-background)] px-2.5 font-mono tabular-nums text-xs text-[var(--text-primary)] focus:border-[var(--focus-ring)] focus:outline-none"
-                />
-                <span className="text-xs text-[var(--text-secondary)]">seconds</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Device Alert Controls */}
-          <div className="py-4 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
-                  <Vibrate className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  Vibration Alerts (Android)
-                </p>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  {vibrationSupported
-                    ? 'Vibrate supported devices when alarms, timers, or event reminders trigger.'
-                    : 'Vibration API is not exposed by this browser/device.'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {vibrationSupported && (
-                  <button
-                    type="button"
-                    onClick={() => triggerVibration([150, 80, 150])}
-                    className="h-8 rounded-md border border-[var(--input-border)] px-2.5 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                  >
-                    Test
-                  </button>
-                )}
-                <AnimatedSwitch
-                  checked={settings.vibrationEnabled}
-                  onChange={(checked) => onUpdateSettings({ vibrationEnabled: checked })}
-                  ariaLabel="Vibration Alerts (Android)"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-[var(--text-primary)]">
-                  Keep Screen Awake During Timers
-                </p>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  {wakeLockSupported
-                    ? 'Prevents your phone or tablet screen from sleeping while a stopwatch or timer is active.'
-                    : 'Screen Wake Lock is not supported in this browser.'}
-                </p>
-              </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {vibrationSupported && (
+                <button
+                  type="button"
+                  onClick={() => triggerVibration([150, 80, 150])}
+                  className="h-8 rounded-md border border-[var(--input-border)] px-2.5 text-xs font-medium text-[var(--text-strong)] transition-[background-color,border-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] hover:bg-[var(--surface-hover)] active:scale-[0.97] cursor-pointer"
+                >
+                  Test
+                </button>
+              )}
               <AnimatedSwitch
-                checked={settings.keepScreenAwake}
-                onChange={(checked) => onUpdateSettings({ keepScreenAwake: checked })}
-                ariaLabel="Keep Screen Awake During Timers"
+                checked={settings.vibrationEnabled}
+                onChange={(checked) => onUpdateSettings({ vibrationEnabled: checked })}
+                ariaLabel="Vibration Alerts (Android)"
               />
             </div>
           </div>
-
-          {/* Quiet Background Limitation Note */}
-          <div className="pt-3.5 text-[11px] leading-relaxed text-[var(--text-secondary)] space-y-1">
-            <p>
-              <strong className="font-medium text-[var(--text-primary)]">Background limitation:</strong> Web apps and installed PWAs fire exact alarms, timers, and reminders while LifeDesk is open (including background tabs when permitted), but browsers do not guarantee wake-from-closed alarms if fully force-stopped.
-            </p>
-            <p>
-              <strong className="font-medium text-[var(--text-primary)]">Native Android option:</strong> For wake-from-closed alarms using AlarmManager/WorkManager, wrap this build in Capacitor with a native local-notifications plugin.
-            </p>
-          </div>
         </section>
-      </div>
+      </section>
 
-      {/* Group 5: Sync & Backup */}
-      <div className="ld-perf-section space-y-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          Sync &amp; Backup
-        </p>
+      {/* Section 6: Sync & Backup */}
+      <section
+        id="settings-sync-backup"
+        aria-labelledby="settings-heading-sync-backup"
+        className="scroll-mt-[4.75rem] sm:scroll-mt-[5.25rem] space-y-3.5"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-muted)]/70 pb-2">
+          <h2
+            id="settings-heading-sync-backup"
+            className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+          >
+            Sync &amp; Backup
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Nearby sync, calendars &amp; recovery
+          </p>
+        </div>
 
-        {/* Synchronization -> Nearby Sync */}
-        <div id="nearby-sync-section">
-          <NearbySyncPanel
-            identity={deviceIdentity}
-            settings={settings}
-            pairedDevices={pairedDevices}
-            nearbyQueue={nearbyQueue}
-            nearbyHistory={nearbyHistory}
-            conflicts={conflicts}
-            nearbySyncing={nearbySyncing}
-            nearbyPaused={nearbyPaused}
-            progress={nearbyProgress}
-            lastReport={nearbyLastReport}
-            onUpdateSettings={onUpdateSettings}
-            onUpdateDeviceIdentity={onUpdateDeviceIdentity}
-            onPairDevice={onPairDevice}
-            onUnpairDevice={onUnpairDevice}
-            onSyncAllDevices={onSyncAllDevices}
-            onSyncThisDevice={onSyncThisDevice}
-            onTogglePause={onToggleNearbyPause}
-            onRetryFailedDevices={onRetryFailedDevices}
-            onOpenConflicts={onOpenConflicts}
-            onManualDeltaImported={onManualDeltaImported}
-            onStatus={showStatus}
-          />
+        {/* Nearby Sync (left) + Local Backup & Recovery (right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+          <div id="nearby-sync-section" className="h-full min-w-0">
+            <NearbySyncPanel
+              identity={deviceIdentity}
+              settings={settings}
+              pairedDevices={pairedDevices}
+              nearbyQueue={nearbyQueue}
+              nearbyHistory={nearbyHistory}
+              conflicts={conflicts}
+              nearbySyncing={nearbySyncing}
+              nearbyPaused={nearbyPaused}
+              progress={nearbyProgress}
+              lastReport={nearbyLastReport}
+              onUpdateSettings={onUpdateSettings}
+              onUpdateDeviceIdentity={onUpdateDeviceIdentity}
+              onPairDevice={onPairDevice}
+              onUnpairDevice={onUnpairDevice}
+              onSyncAllDevices={onSyncAllDevices}
+              onSyncThisDevice={onSyncThisDevice}
+              onTogglePause={onToggleNearbyPause}
+              onRetryFailedDevices={onRetryFailedDevices}
+              onOpenConflicts={onOpenConflicts}
+              onManualDeltaImported={onManualDeltaImported}
+              onStatus={showStatus}
+            />
+          </div>
+
+          <div className="h-full min-w-0">
+            <BackupPanel
+              settings={settings}
+              notes={notes}
+              events={events}
+              onUpdateSettings={onUpdateSettings}
+              onRestoreSelective={onRestoreSelective}
+              onStatus={showStatus}
+            />
+          </div>
         </div>
 
         {/* External Sync & Integrations (Google Calendar, ICS) */}
@@ -1335,117 +1477,49 @@ export const SettingsModule: React.FC<SettingsModuleProps> = React.memo(({
           onImportEvents={onImportEvents}
           onStatus={showStatus}
         />
+      </section>
 
-        {/* Local Backup, ZIP Archives & Recovery */}
-        <BackupPanel
-          settings={settings}
-          notes={notes}
-          events={events}
-          onUpdateSettings={onUpdateSettings}
-          onRestoreSelective={onRestoreSelective}
-          onStatus={showStatus}
-        />
-      </div>
+      {/* Section 7: Danger Zone (intentionally excluded from the 6-item sticky jump rail) */}
+      <section
+        id="settings-danger-zone"
+        aria-labelledby="settings-heading-danger-zone"
+        className="space-y-3 pt-6"
+      >
+        <div className="flex items-baseline justify-between gap-2 border-b border-[var(--color-error-border)]/45 pb-2">
+          <h2
+            id="settings-heading-danger-zone"
+            className="text-sm font-semibold tracking-tight text-[var(--color-error-text)]"
+          >
+            Danger Zone
+          </h2>
+          <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
+            Destructive local data controls
+          </p>
+        </div>
 
-      {/* Group 6: App & Data */}
-      <div className="ld-perf-section space-y-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-          App &amp; Data
-        </p>
-
-        {/* Install on Windows, Android & Offline Updates */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <MonitorDown className="h-4 w-4 text-[var(--text-secondary)] shrink-0" />
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Install App, Offline Access &amp; Updates
-              </h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={pwaUpdate.checking}
-                onClick={() => void handleCheckUpdates()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--input-border)] px-3 text-xs font-medium text-[var(--text-strong)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${pwaUpdate.checking ? 'animate-spin' : ''}`} />
-                {pwaUpdate.checking ? 'Checking…' : 'Check for Updates'}
-              </button>
-              <PWAInstallButton />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 border-t border-[var(--border-muted)]/70 pt-4 text-xs text-[var(--text-secondary)]">
-            <div className="space-y-1.5">
-              <h3 className="font-medium text-[var(--text-primary)]">
-                Windows (Edge / Chrome)
-              </h3>
-              <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
-                <li>Open LifeDesk in Edge or Chrome.</li>
-                <li>Click <strong>Install App</strong> or the address bar install icon.</li>
-                <li>Pin LifeDesk to your Taskbar or Start Menu.</li>
-              </ol>
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="font-medium text-[var(--text-primary)]">
-                Android Phone &amp; Tablet
-              </h3>
-              <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
-                <li>Open LifeDesk in Chrome or Edge on Android.</li>
-                <li>Tap menu (⋮) → <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
-                <li>Launch standalone in portrait or landscape.</li>
-              </ol>
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="font-medium text-[var(--text-primary)]">
-                Offline &amp; Safe Updates
-              </h3>
-              <p className="text-[11px] leading-relaxed">
-                Updates prompt safely so running timers or stopwatches are never interrupted, and local IndexedDB data is preserved.
-              </p>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                Service worker:{' '}
-                <strong className="font-medium text-[var(--text-primary)]">
-                  {pwaUpdate.swError
-                    ? 'Error'
-                    : pwaUpdate.swRegistered
-                    ? 'Active'
-                    : 'Initializing'}
-                </strong>
-                {pwaUpdate.lastCheckedAt &&
-                  ` · Checked ${new Date(pwaUpdate.lastCheckedAt).toLocaleTimeString()}`}
-              </p>
-              <p className="text-[11px]">
-                Optional external APIs (Google Calendar OAuth) are never required offline.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Danger Zone */}
-        <section className="ld-frosted-surface rounded-xl border border-[var(--color-error-border)]/80 bg-[var(--surface-card)] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-0.5">
+        <section className="ld-frosted-surface rounded-xl border border-[var(--color-error-border)]/75 bg-[color-mix(in_srgb,var(--color-error-soft)_38%,var(--surface-card))] p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="space-y-1 min-w-0">
               <p className="text-sm font-semibold text-[var(--color-error-text)]">
                 Clear All Local Data
               </p>
-              <p className="text-xs text-[var(--text-secondary)]">
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)] max-w-2xl">
                 Permanently deletes all notes, events, alarms, timers, and settings from this browser.
-                A safety snapshot is saved automatically first.
+                A safety snapshot is saved automatically first, and you will be asked to type{' '}
+                <strong className="font-mono text-[var(--color-error-text)]">DELETE</strong> to confirm.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setConfirmClearAll(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-error-border)] px-3.5 text-xs font-medium text-[var(--color-error-text)] hover:bg-[var(--color-error-soft)] cursor-pointer shrink-0"
+              className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-[var(--color-error-border)] bg-[var(--color-error-soft)]/70 px-3.5 text-xs font-medium text-[var(--color-error-text)] hover:bg-[var(--color-error-soft)] transition-colors duration-[var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] cursor-pointer shrink-0"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Clear Data
             </button>
           </div>
         </section>
-      </div>
+      </section>
 
       <footer
         aria-label="Application version"

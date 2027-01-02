@@ -91,7 +91,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav}'],
           globIgnores: [
             '**/icons/icon-256x256.png',
             '**/icons/icon-512x512.png',

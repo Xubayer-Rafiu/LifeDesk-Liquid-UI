@@ -18,6 +18,7 @@ export interface ThemePreviewCardProps {
   mode: 'light' | 'dark';
   currentColors: ThemeColorTokens;
   defaultColors: ThemeColorTokens;
+  overriddenTokens?: Partial<Record<ThemeTokenKey, boolean>>;
   tokens: Record<string, string>;
   selectedToken: ThemeTokenKey | null;
   onSelectToken: (token: ThemeTokenKey | null) => void;
@@ -33,6 +34,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = React.memo(({
   mode,
   currentColors,
   defaultColors,
+  overriddenTokens,
   tokens,
   selectedToken,
   onSelectToken,
@@ -496,7 +498,9 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = React.memo(({
               {group.tokens.map((tokenKey) => {
                 const meta = THEME_TOKEN_BY_KEY[tokenKey];
                 const hex = currentColors[tokenKey];
-                const edited = hex.toUpperCase() !== defaultColors[tokenKey].toUpperCase();
+                const edited =
+                  hex.toUpperCase() !== defaultColors[tokenKey].toUpperCase() ||
+                  Boolean(overriddenTokens?.[tokenKey]);
                 const isSelected = selectedToken === tokenKey;
                 return (
                   <button

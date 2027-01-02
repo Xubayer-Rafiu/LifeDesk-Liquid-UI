@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import {
   Image as ImageIcon,
   Monitor,
@@ -29,7 +29,7 @@ import {
   resolveWallpaperBackground,
 } from '../../lib/wallpaper';
 import { AnimatedSwitch } from '../common/AnimatedSwitch';
-import { BUTTON_TAP } from '../../lib/motion';
+import { BUTTON_TAP, SPRING_CONTROL } from '../../lib/motion';
 
 interface WallpaperSettingsPanelProps {
   wallpaper: WallpaperSettings;
@@ -216,134 +216,207 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
 
   const prefersReduced = useReducedMotion();
 
+  const activePreset =
+    profile.sourceType === 'preset' && profile.presetId
+      ? WALLPAPER_PRESETS.find((p) => p.id === profile.presetId) || null
+      : null;
+
+  const statusSummary =
+    currentMode === 'none'
+      ? `${isDarkActive ? 'Dark' : 'Light'} theme surface`
+      : currentMode === 'solid'
+      ? displaySolidColor
+      : stagedAsset
+      ? stagedAsset.name
+      : customAsset
+      ? customAsset.name
+      : activePreset?.name || 'Preset photo';
+
   return (
-    <div className="space-y-4">
-      {/* Three-Option Background Appearance Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="radiogroup"
-          aria-label="Background appearance"
-          className="relative grid w-full sm:w-auto grid-cols-1 sm:grid-cols-3 rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] p-1 gap-1"
-        >
-          {(
-            [
-              {
-                id: 'none' as BackgroundAppearanceMode,
-                label: 'No Background',
-                icon: <Slash className="h-3.5 w-3.5 shrink-0" />,
-              },
-              {
-                id: 'solid' as BackgroundAppearanceMode,
-                label: 'Solid Background',
-                icon: <Palette className="h-3.5 w-3.5 shrink-0" />,
-              },
-              {
-                id: 'photo' as BackgroundAppearanceMode,
-                label: 'Photo Background',
-                icon: <ImageIcon className="h-3.5 w-3.5 shrink-0" />,
-              },
-            ]
-          ).map((opt) => {
-            const active = currentMode === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => handleSelectMode(opt.id)}
-                className={`relative z-10 inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'text-[var(--accent-primary-fg)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                }`}
+    <div className="space-y-3.5">
+      {/* Compact Inline Background Appearance Row */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        {/* Live Preview Thumbnail + Status Label */}
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            aria-hidden="true"
+            className="relative h-9 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)]"
+          >
+            {currentMode === 'none' && (
+              <div
+                className="h-full w-full flex items-center justify-center"
+                style={{ backgroundColor: 'var(--app-background)' }}
               >
-                {active && (
-                  <span
-                    className="absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)] transition-opacity duration-150"
-                    aria-hidden="true"
-                  />
-                )}
-                {opt.icon}
-                {opt.label}
-              </button>
-            );
-          })}
+                <span className="h-2.5 w-5 rounded-sm border border-[var(--border-muted)] bg-[var(--surface-card)]" />
+              </div>
+            )}
+            {currentMode === 'solid' && (
+              <div
+                className="h-full w-full"
+                style={{ backgroundColor: displaySolidColor }}
+              />
+            )}
+            {currentMode === 'photo' && (
+              <div
+                className="h-full w-full"
+                style={
+                  previewBg.kind === 'image' && previewBg.value
+                    ? {
+                        backgroundImage: `url("${previewBg.value}")`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: profile.position,
+                      }
+                    : previewBg.kind === 'gradient' && previewBg.value
+                    ? { backgroundImage: previewBg.value }
+                    : { background: activePreset?.previewStyle || 'var(--surface-elevated)' }
+                }
+              />
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold leading-tight text-[var(--text-primary)]">
+              Background Appearance
+            </h2>
+            <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+              <span className="font-medium text-[var(--text-strong)]">
+                {currentMode === 'none'
+                  ? 'No Background'
+                  : currentMode === 'solid'
+                  ? 'Solid'
+                  : 'Photo'}
+              </span>
+              {' · '}
+              <span className={currentMode === 'solid' ? 'font-mono' : ''}>
+                {statusSummary}
+              </span>
+              {wallpaper.separateMobile && (
+                <span className="ml-1.5 text-[var(--text-secondary)]">
+                  ({activeKey === 'mobile' ? 'Mobile' : 'Desktop'})
+                </span>
+              )}
+            </p>
+          </div>
         </div>
 
-        <div className="inline-flex items-center gap-2.5 text-[11px] font-medium text-[var(--text-strong)]">
-          <AnimatedSwitch
-            id="wallpaper-separate-mobile-switch"
-            size="sm"
-            checked={wallpaper.separateMobile}
-            onChange={(checked) => {
-              onUpdateWallpaper({
-                ...wallpaper,
-                separateMobile: checked,
-                mobile: checked ? { ...wallpaper.desktop } : wallpaper.mobile,
-              });
-            }}
-          />
-          <label htmlFor="wallpaper-separate-mobile-switch" className="cursor-pointer">
-            Separate mobile background
-          </label>
+        {/* Three-Choice Inline Selector + Separate Mobile Toggle */}
+        <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+          <LayoutGroup id="settings-wallpaper-mode">
+            <div
+              role="radiogroup"
+              aria-label="Background appearance"
+              className="ld-segmented relative inline-flex w-full sm:w-auto rounded-lg border border-[var(--border-muted)] bg-[var(--app-background)] p-1 gap-0.5"
+            >
+              {(
+                [
+                  {
+                    id: 'none' as BackgroundAppearanceMode,
+                    label: 'No Background',
+                    icon: <Slash className="h-3 w-3 shrink-0" />,
+                  },
+                  {
+                    id: 'solid' as BackgroundAppearanceMode,
+                    label: 'Solid',
+                    icon: <Palette className="h-3 w-3 shrink-0" />,
+                  },
+                  {
+                    id: 'photo' as BackgroundAppearanceMode,
+                    label: 'Photo',
+                    icon: <ImageIcon className="h-3 w-3 shrink-0" />,
+                  },
+                ]
+              ).map((opt) => {
+                const active = currentMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => handleSelectMode(opt.id)}
+                    className={`relative z-10 inline-flex flex-1 sm:flex-none h-7 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-[color,background-color,transform] [transition-duration:var(--duration-fast)] [transition-timing-function:var(--ease-apple-out)] active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'text-[var(--accent-primary-fg)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]/70 hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="wallpaper-mode-thumb"
+                        transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                        className="ld-segmented-thumb absolute inset-0 -z-10 rounded-md bg-[var(--accent-primary)]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {opt.icon}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
+
+          <div className="inline-flex items-center gap-2 shrink-0 text-[11px] font-medium text-[var(--text-strong)]">
+            <AnimatedSwitch
+              id="wallpaper-separate-mobile-switch"
+              size="sm"
+              checked={wallpaper.separateMobile}
+              onChange={(checked) => {
+                onUpdateWallpaper({
+                  ...wallpaper,
+                  separateMobile: checked,
+                  mobile: checked ? { ...wallpaper.desktop } : wallpaper.mobile,
+                });
+              }}
+              ariaLabel="Separate mobile background"
+            />
+            <label htmlFor="wallpaper-separate-mobile-switch" className="cursor-pointer whitespace-nowrap">
+              Separate mobile
+            </label>
+          </div>
         </div>
       </div>
 
       {wallpaper.separateMobile && (
-        <div className="relative inline-flex rounded-lg bg-[var(--surface-elevated)] p-1">
-          {(
-            [
-              { id: 'desktop' as const, label: 'Desktop / Tablet', icon: <Monitor className="h-3.5 w-3.5" /> },
-              { id: 'mobile' as const, label: 'Mobile', icon: <Smartphone className="h-3.5 w-3.5" /> },
-            ]
-          ).map((t) => {
-            const active = target === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTarget(t.id)}
-                className={`relative z-10 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {active && (
-                  <span
-                    className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
-                    aria-hidden="true"
-                  />
-                )}
-                {t.icon}
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* No Background State */}
-      {currentMode === 'none' && (
-        <div className="flex items-center justify-between gap-3 border-t border-[var(--border-muted)]/70 pt-3">
-          <div>
-            <p className="text-xs font-medium text-[var(--text-primary)]">
-              Clean theme surface active (Default)
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              Using your active {isDarkActive ? 'Dark' : 'Light'} mode background color with zero extra background layers.
-            </p>
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-muted)]/60 pt-3">
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            Editing profile
+          </span>
+          <div className="relative inline-flex rounded-lg border border-[var(--border-muted)] bg-[var(--surface-elevated)]/60 p-0.5 gap-0.5">
+            {(
+              [
+                { id: 'desktop' as const, label: 'Desktop / Tablet', icon: <Monitor className="h-3 w-3" /> },
+                { id: 'mobile' as const, label: 'Mobile', icon: <Smartphone className="h-3 w-3" /> },
+              ]
+            ).map((t) => {
+              const active = target === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTarget(t.id)}
+                  className={`relative z-10 inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                    active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      className="absolute inset-0 -z-10 rounded-md bg-[var(--surface-card)] shadow-sm transition-opacity duration-150"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {t.icon}
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
-          <span
-            className="h-7 w-7 rounded-md border border-[var(--border-muted)] shrink-0"
-            style={{ backgroundColor: 'var(--app-background)' }}
-            aria-hidden="true"
-          />
         </div>
       )}
 
       {/* Solid or Photo Preview */}
       {currentMode !== 'none' && (
-        <div className="relative h-40 sm:h-44 w-full overflow-hidden rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)]">
+        <div className="relative h-32 sm:h-36 w-full overflow-hidden rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)]">
           {previewBg.kind === 'solid' && previewBg.value && (
             <>
               <div
@@ -456,7 +529,7 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                       setPreviewSolidColor(null);
                       updateProfile({ sourceType: 'solid', solidColor: swatch.color });
                     }}
-                    className={`flex items-center gap-2 rounded-lg border p-2 text-left transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 rounded-lg border p-2 text-left transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer ${
                       active
                         ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/25 bg-[var(--surface-elevated)]'
                         : 'border-[var(--input-border)] hover:border-[var(--accent-primary)]/50'
@@ -614,7 +687,7 @@ export const WallpaperSettingsPanel: React.FC<WallpaperSettingsPanelProps> = ({
                         overlayOpacity: preset.recommendedOverlay,
                       });
                     }}
-                    className={`group overflow-hidden rounded-lg border text-left transition-all cursor-pointer ${
+                    className={`group overflow-hidden rounded-lg border text-left transition-[border-color,box-shadow] duration-150 cursor-pointer ${
                       active
                         ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/25'
                         : 'border-[var(--input-border)] hover:border-[var(--accent-primary)]/50'

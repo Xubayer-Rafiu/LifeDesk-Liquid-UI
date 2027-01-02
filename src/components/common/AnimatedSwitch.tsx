@@ -68,7 +68,7 @@ export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
         animate={{ x: checked ? onX : offX }}
         whileTap={prefersReduced || disabled ? undefined : { scaleX: 1.14, scaleY: 0.92 }}
         transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
-        className={`pointer-events-none inline-block rounded-full bg-white shadow-sm will-change-transform ${
+        className={`pointer-events-none inline-block rounded-full bg-white shadow-sm ${
           isSm ? 'h-3.5 w-3.5' : 'h-4 w-4'
         }`}
       />

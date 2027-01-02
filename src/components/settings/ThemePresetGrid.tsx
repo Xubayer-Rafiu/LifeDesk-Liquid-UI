@@ -1,5 +1,7 @@
 import React from 'react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { Check } from 'lucide-react';
+import { SPRING_NAV } from '../../lib/motion';
 import { ThemePreset } from '../../lib/themePresets';
 import { getReadableOnColor } from '../../lib/themes';
 
@@ -13,8 +15,9 @@ export interface ThemePresetGridProps {
 const ThemePresetCard: React.FC<{
   preset: ThemePreset;
   isActive: boolean;
+  prefersReduced: boolean;
   onSelect: (preset: ThemePreset) => void;
-}> = React.memo(({ preset, isActive, onSelect }) => {
+}> = React.memo(({ preset, isActive, prefersReduced, onSelect }) => {
   const c = preset.colors;
   const activeBadgeFg = getReadableOnColor(c.accentPrimary);
 
@@ -23,12 +26,20 @@ const ThemePresetCard: React.FC<{
       type="button"
       onClick={() => onSelect(preset)}
       aria-pressed={isActive}
-      className={`ld-inner-tile group flex flex-col gap-2.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+      className={`ld-inner-tile group relative flex flex-col gap-2.5 rounded-xl border p-2.5 text-left transition-[border-color,background-color] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
         isActive
-          ? 'border-[var(--accent-primary)] bg-[var(--app-background)] ring-1 ring-[var(--accent-primary)]'
+          ? 'border-[var(--accent-primary)] bg-[var(--app-background)]'
           : 'border-[var(--border-muted)] bg-[var(--app-background)] hover:border-[var(--input-border)] hover:bg-[var(--surface-hover)]/45'
       }`}
     >
+      {isActive && (
+        <motion.span
+          layoutId="theme-preset-active-ring"
+          transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-px rounded-xl ring-2 ring-[var(--accent-primary)]"
+        />
+      )}
       {/* Mini Color Preview Chrome */}
       <div
         className="w-full overflow-hidden rounded-lg border"
@@ -148,6 +159,8 @@ export const ThemePresetGrid: React.FC<ThemePresetGridProps> = React.memo(({
   isCustom,
   onSelectPreset,
 }) => {
+  const prefersReduced = !!useReducedMotion();
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -164,16 +177,19 @@ export const ThemePresetGrid: React.FC<ThemePresetGridProps> = React.memo(({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {presets.map((preset) => (
-          <ThemePresetCard
-            key={preset.id}
-            preset={preset}
-            isActive={activePresetId === preset.id}
-            onSelect={onSelectPreset}
-          />
-        ))}
-      </div>
+      <LayoutGroup id="theme-preset-grid">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {presets.map((preset) => (
+            <ThemePresetCard
+              key={preset.id}
+              preset={preset}
+              isActive={activePresetId === preset.id}
+              prefersReduced={prefersReduced}
+              onSelect={onSelectPreset}
+            />
+          ))}
+        </div>
+      </LayoutGroup>
     </div>
   );
 });

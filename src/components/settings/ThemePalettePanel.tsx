@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Moon, Sparkles, Sun } from 'lucide-react';
+import { SPRING_CONTROL } from '../../lib/motion';
 import {
   CustomColorPalette,
   CustomThemePalettes,
@@ -29,6 +31,7 @@ import {
 } from '../../lib/themePresets';
 import {
   THEME_TOKEN_BY_KEY,
+  THEME_TOKEN_CONFIG,
   ThemeTokenKey,
   paletteToThemeTokens,
 } from '../../lib/themeTokenConfig';
@@ -83,6 +86,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
   onSwitchThemeMode,
   onStatus,
 }) => {
+  const prefersReduced = useReducedMotion();
   const activeMode: 'light' | 'dark' = isDarkActive ? 'dark' : 'light';
   const [editingTheme, setEditingTheme] = useState<'light' | 'dark'>(activeMode);
   const [selectedToken, setSelectedToken] = useState<ThemeTokenKey | null>('primaryAccent');
@@ -95,6 +99,13 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
   const [draftOverrides, setDraftOverrides] = useState<Partial<CustomColorPalette>>({});
   const draftOverridesRef = useRef<Partial<CustomColorPalette>>({});
   draftOverridesRef.current = draftOverrides;
+
+  // Session-level manual override tracking per mode so manual edits (especially Secondary Accent)
+  // stay visibly marked as overridden for the session and clear cleanly on Reset Token / Reset to Default.
+  const [sessionOverriddenByMode, setSessionOverriddenByMode] = useState<{
+    light: Partial<Record<ThemeTokenKey, boolean>>;
+    dark: Partial<Record<ThemeTokenKey, boolean>>;
+  }>({ light: {}, dark: {} });
 
   // Keep selected palette editor aligned when the user toggles Light/Dark theme
   useEffect(() => {
@@ -150,6 +161,22 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     [baselinePalette]
   );
 
+  const overriddenTokens = useMemo(() => {
+    const modePersisted = savedCustomization[editingTheme].customOverrides;
+    const modeSession = sessionOverriddenByMode[editingTheme];
+    const result: Partial<Record<ThemeTokenKey, boolean>> = {};
+    for (const meta of THEME_TOKEN_CONFIG) {
+      const differsFromBaseline =
+        currentColors[meta.key].toUpperCase() !== defaultColors[meta.key].toUpperCase();
+      const hasPersistedOverride = Boolean(modePersisted[meta.paletteKey]);
+      const hasSessionOverride = Boolean(modeSession[meta.key]);
+      if (differsFromBaseline || hasPersistedOverride || hasSessionOverride) {
+        result[meta.key] = true;
+      }
+    }
+    return result;
+  }, [savedCustomization, editingTheme, sessionOverriddenByMode, currentColors, defaultColors]);
+
   const previewPalettes = useMemo<CustomThemePalettes>(
     () => ({
       light: editingTheme === 'light' ? currentPalette : savedPalettes.light,
@@ -191,10 +218,18 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     const mode = editingThemeRef.current;
     const base = savedPalettesRef.current[mode];
     const normalized = normalizeHex(rawHex, base[paletteKey]);
+    const baselineHex = defaultColorsRef.current[tokenKey].toUpperCase();
 
     setDraftOverrides((prev) =>
       prev[paletteKey] === normalized ? prev : { ...prev, [paletteKey]: normalized }
     );
+    if (normalized !== baselineHex) {
+      setSessionOverriddenByMode((prev) =>
+        prev[mode][tokenKey]
+          ? prev
+          : { ...prev, [mode]: { ...prev[mode], [tokenKey]: true } }
+      );
+    }
 
     if (mode === activeModeRef.current && typeof document !== 'undefined') {
       const merged: CustomColorPalette = {
@@ -214,34 +249,67 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     }
   }, []);
 
-  const handleCommitTokenColor = useCallback((tokenKey: ThemeTokenKey, rawHex: string) => {
-    const paletteKey = THEME_TOKEN_BY_KEY[tokenKey].paletteKey;
-    const mode = editingThemeRef.current;
-    const base = savedPalettesRef.current[mode];
-    const normalized = normalizeHex(rawHex, base[paletteKey]);
-    const updates: Partial<CustomColorPalette> = {
-      ...draftOverridesRef.current,
-      [paletteKey]: normalized,
-    };
-    const { palettes, customization } = applyColorOverridesToTheme(
-      mode,
-      updates,
-      savedPalettesRef.current,
-      savedCustomizationRef.current
-    );
-    setDraftOverrides({});
-    setRecentSwatches((prev) =>
-      [normalized, ...prev.filter((item) => item !== normalized)].slice(0, 8)
-    );
-    onUpdateThemeRef.current(palettes, customization);
-  }, []);
+  const commitTokenColorInternal = useCallback(
+    (tokenKey: ThemeTokenKey, rawHex: string, options?: { markSessionOverride?: boolean }) => {
+      const paletteKey = THEME_TOKEN_BY_KEY[tokenKey].paletteKey;
+      const mode = editingThemeRef.current;
+      const base = savedPalettesRef.current[mode];
+      const normalized = normalizeHex(rawHex, base[paletteKey]);
+      const baselineHex = defaultColorsRef.current[tokenKey].toUpperCase();
+      const updates: Partial<CustomColorPalette> = {
+        ...draftOverridesRef.current,
+        [paletteKey]: normalized,
+      };
+      const { palettes, customization } = applyColorOverridesToTheme(
+        mode,
+        updates,
+        savedPalettesRef.current,
+        savedCustomizationRef.current
+      );
+      setDraftOverrides({});
+
+      if (options?.markSessionOverride) {
+        const changedFromBaseline = normalized !== baselineHex;
+        const changedFromSaved = normalized !== base[paletteKey].toUpperCase();
+        setSessionOverriddenByMode((prev) => {
+          const nextMode = { ...prev[mode] };
+          if (changedFromBaseline || changedFromSaved) {
+            nextMode[tokenKey] = true;
+          } else {
+            delete nextMode[tokenKey];
+          }
+          return { ...prev, [mode]: nextMode };
+        });
+        setRecentSwatches((prev) =>
+          [normalized, ...prev.filter((item) => item !== normalized)].slice(0, 8)
+        );
+      } else {
+        setSessionOverriddenByMode((prev) => {
+          if (!prev[mode][tokenKey]) return prev;
+          const nextMode = { ...prev[mode] };
+          delete nextMode[tokenKey];
+          return { ...prev, [mode]: nextMode };
+        });
+      }
+
+      onUpdateThemeRef.current(palettes, customization);
+    },
+    []
+  );
+
+  const handleCommitTokenColor = useCallback(
+    (tokenKey: ThemeTokenKey, rawHex: string) => {
+      commitTokenColorInternal(tokenKey, rawHex, { markSessionOverride: true });
+    },
+    [commitTokenColorInternal]
+  );
 
   const handleResetToken = useCallback(
     (tokenKey: ThemeTokenKey) => {
       const resetHex = defaultColorsRef.current[tokenKey];
-      handleCommitTokenColor(tokenKey, resetHex);
+      commitTokenColorInternal(tokenKey, resetHex, { markSessionOverride: false });
     },
-    [handleCommitTokenColor]
+    [commitTokenColorInternal]
   );
 
   const handleApplyPreset = useCallback(
@@ -262,6 +330,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
         }
       }
       setDraftOverrides({});
+      setSessionOverriddenByMode((prev) => ({ ...prev, [mode]: {} }));
       onUpdateThemeRef.current(palettes, customization);
       onStatus('ok', `Applied ${preset.name} palette.`);
     },
@@ -283,6 +352,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
       }
     }
     setDraftOverrides({});
+    setSessionOverriddenByMode((prev) => ({ ...prev, [mode]: {} }));
     onUpdateThemeRef.current(palettes, customization);
     onStatus(
       'ok',
@@ -331,46 +401,50 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
     <div className="space-y-5">
       {/* Mode Selector Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Theme palette to customize"
-          className="ld-segmented relative inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-1 gap-1"
-        >
-          {(
-            [
-              { id: 'light' as const, label: 'Light Mode Palette', icon: <Sun className="h-3.5 w-3.5" /> },
-              { id: 'dark' as const, label: 'Dark Mode Palette', icon: <Moon className="h-3.5 w-3.5" /> },
-            ]
-          ).map((tabOpt) => {
-            const active = editingTheme === tabOpt.id;
-            return (
-              <button
-                key={tabOpt.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setEditingTheme(tabOpt.id);
-                  setDraftOverrides({});
-                }}
-                className={`relative z-10 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'text-[var(--accent-primary-fg)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {active && (
-                  <span
-                    className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-xs transition-opacity duration-150"
-                    aria-hidden="true"
-                  />
-                )}
-                {tabOpt.icon}
-                {tabOpt.label}
-              </button>
-            );
-          })}
-        </div>
+        <LayoutGroup id="palette-mode-tabs">
+          <div
+            role="tablist"
+            aria-label="Theme palette to customize"
+            className="ld-segmented relative inline-flex rounded-xl border border-[var(--border-muted)] bg-[var(--app-background)] p-1 gap-1"
+          >
+            {(
+              [
+                { id: 'light' as const, label: 'Light Mode Palette', icon: <Sun className="h-3.5 w-3.5" /> },
+                { id: 'dark' as const, label: 'Dark Mode Palette', icon: <Moon className="h-3.5 w-3.5" /> },
+              ]
+            ).map((tabOpt) => {
+              const active = editingTheme === tabOpt.id;
+              return (
+                <button
+                  key={tabOpt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setEditingTheme(tabOpt.id);
+                    setDraftOverrides({});
+                  }}
+                  className={`relative z-10 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'text-[var(--accent-primary-fg)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="palette-mode-thumb"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      className="ld-segmented-thumb absolute inset-0 -z-10 rounded-lg bg-[var(--accent-primary)] shadow-xs"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {tabOpt.icon}
+                  {tabOpt.label}
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
 
         <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
           13 interactive tokens · Click canvas zones to inspect
@@ -438,6 +512,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
           mode={editingTheme}
           currentColors={currentColors}
           defaultColors={defaultColors}
+          overriddenTokens={overriddenTokens}
           tokens={previewTokens}
           selectedToken={selectedToken}
           onSelectToken={setSelectedToken}
@@ -454,6 +529,7 @@ export const ThemePalettePanel: React.FC<ThemePalettePanelProps> = React.memo(({
           selectedToken={selectedToken}
           currentColors={currentColors}
           defaultColors={defaultColors}
+          overriddenTokens={overriddenTokens}
           recentSwatches={recentSwatches}
           onSelectToken={setSelectedToken}
           onPreviewColor={handlePreviewTokenColor}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pause, Pencil, PictureInPicture2, Play, RotateCcw, Trash2, X } from 'lucide-react';
 import { TimerItem } from '../../types';
 import { formatDuration } from '../../lib/datetime';
+import { getAlarmSoundLabel } from '../../lib/audio';
 import { PreStartState } from '../../hooks/usePreStartCountdown';
 
 export function getLiveTimerRemaining(timer: TimerItem, nowMs = Date.now()): number {
@@ -184,7 +185,7 @@ export const SelectedTimerFocusCard: React.FC<SelectedTimerFocusCardProps> = Rea
         <span style={{ color: statusTextColor }} className="font-semibold">
           {statusLabel}
         </span>{' '}
-        · {timer.sound} sound
+        · {getAlarmSoundLabel(timer.sound)}
       </p>
 
       <div className="relative mt-6 h-64 w-64 flex items-center justify-center">

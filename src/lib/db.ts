@@ -57,6 +57,7 @@ import {
   normalizeThemeCustomization,
   resolvePalettesWithCustomization,
 } from './themePresets';
+import { normalizeAlarmSoundId } from './audio';
 
 const DB_NAME = 'lifedesk_db';
 // Version 6 adds study_subjects, study_chapters, and study_sessions additively.
@@ -297,6 +298,10 @@ function mergeSettings(raw: Partial<AppSettings> | null | undefined): AppSetting
       typeof raw.keepScreenAwake === 'boolean' ? raw.keepScreenAwake : defaults.keepScreenAwake,
     soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : defaults.soundEnabled,
     soundVolume: volume,
+    defaultAlarmSound: normalizeAlarmSoundId(
+      raw.defaultAlarmSound,
+      Boolean(raw.customSoundDataUrl)
+    ),
     stopwatchPreStartEnabled:
       typeof raw.stopwatchPreStartEnabled === 'boolean'
         ? raw.stopwatchPreStartEnabled
@@ -355,10 +360,6 @@ function mergeSettings(raw: Partial<AppSettings> | null | undefined): AppSetting
       typeof raw.notesAutoCorrectEnabled === 'boolean'
         ? raw.notesAutoCorrectEnabled
         : defaults.notesAutoCorrectEnabled,
-    showNationalEvents:
-      typeof raw.showNationalEvents === 'boolean'
-        ? raw.showNationalEvents
-        : defaults.showNationalEvents,
     dashboardWidgets: mergedWidgets.length ? mergedWidgets : defaults.dashboardWidgets,
     customTimerPresets: Array.isArray(raw.customTimerPresets)
       ? raw.customTimerPresets
@@ -676,8 +677,19 @@ export async function loadWorkspace(): Promise<LoadedWorkspace> {
   const notes = notesRaw.filter((n) => n && typeof n.id === 'string');
   const folders = foldersRaw.filter((f) => f && typeof f.id === 'string');
   const events = eventsRaw.filter((e) => e && typeof e.id === 'string');
-  const alarms = alarmsRaw.filter((a) => a && typeof a.id === 'string');
-  const timers = timersRaw.filter((t) => t && typeof t.id === 'string');
+  const hasCustomSound = Boolean(settings.customSoundDataUrl);
+  const alarms = alarmsRaw
+    .filter((a) => a && typeof a.id === 'string')
+    .map((a) => ({
+      ...a,
+      sound: normalizeAlarmSoundId(a.sound, hasCustomSound),
+    }));
+  const timers = timersRaw
+    .filter((t) => t && typeof t.id === 'string')
+    .map((t) => ({
+      ...t,
+      sound: normalizeAlarmSoundId(t.sound, hasCustomSound),
+    }));
   const financeAccounts = finAccRaw.filter((r) => r && typeof r.id === 'string');
   const financeTransactions = finTxRaw.filter((r) => r && typeof r.id === 'string');
   const financeBudgets = finBudRaw.filter((r) => r && typeof r.id === 'string');
@@ -866,17 +878,30 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     return ok;
   });
 
-  const alarms = safeArray<AlarmItem>(data.alarms, 'Alarms').filter((a) => {
-    const ok = typeof a.time === 'string' && /^\d{1,2}:\d{2}$/.test(a.time);
-    if (!ok) warnings.push(`Skipped alarm "${a.label || a.id}" with invalid time.`);
-    return ok;
-  });
+  const normalizedBackupSettings = mergeSettings(data.settings as Partial<AppSettings> | undefined);
+  const backupHasCustomSound = Boolean(normalizedBackupSettings.customSoundDataUrl);
 
-  const timers = safeArray<TimerItem>(data.timers, 'Timers').filter((t) => {
-    const ok = typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs >= 1000;
-    if (!ok) warnings.push(`Skipped timer "${t.label || t.id}" with invalid duration.`);
-    return ok;
-  });
+  const alarms = safeArray<AlarmItem>(data.alarms, 'Alarms')
+    .filter((a) => {
+      const ok = typeof a.time === 'string' && /^\d{1,2}:\d{2}$/.test(a.time);
+      if (!ok) warnings.push(`Skipped alarm "${a.label || a.id}" with invalid time.`);
+      return ok;
+    })
+    .map((a) => ({
+      ...a,
+      sound: normalizeAlarmSoundId(a.sound, backupHasCustomSound),
+    }));
+
+  const timers = safeArray<TimerItem>(data.timers, 'Timers')
+    .filter((t) => {
+      const ok = typeof t.durationMs === 'number' && Number.isFinite(t.durationMs) && t.durationMs >= 1000;
+      if (!ok) warnings.push(`Skipped timer "${t.label || t.id}" with invalid duration.`);
+      return ok;
+    })
+    .map((t) => ({
+      ...t,
+      sound: normalizeAlarmSoundId(t.sound, backupHasCustomSound),
+    }));
 
   if (Array.isArray(data.worldClocks) && data.worldClocks.length > 0) {
     warnings.push('Legacy World Clocks data was detected and safely ignored.');
@@ -928,7 +953,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       studySubjects,
       studyChapters,
       studySessions,
-      settings: mergeSettings(data.settings as Partial<AppSettings> | undefined),
+      settings: normalizedBackupSettings,
     },
   };
 

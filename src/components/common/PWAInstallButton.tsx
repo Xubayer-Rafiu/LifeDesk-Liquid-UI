@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, MonitorSmartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { MotionModal } from './MotionModal';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
@@ -43,19 +44,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         {!compact && <span>{isIOS ? 'Install on iOS' : 'Install App'}</span>}
       </button>
 
-      {showGuide && (
-        <div
-          className="ld-modal-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 sm:p-4 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pwa-guide-title"
-          onClick={() => setShowGuide(false)}
-        >
-          <div
-            className="ld-modal-surface w-full sm:max-w-md rounded-t-2xl sm:rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-muted)] sm:hidden" />
+      <MotionModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        maxWidthClass="sm:max-w-md"
+        ariaLabel="Install LifeDesk as an app"
+      >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-2.5">
                 <MonitorSmartphone className="h-5 w-5 text-[var(--accent-secondary)] shrink-0" />
@@ -140,9 +134,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 Done
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </MotionModal>
     </>
   );
 };

@@ -62,8 +62,8 @@ import { ColorPickerField } from '../common/ColorPickerField';
 import { StarRating } from './StarRating';
 import { StudyChapterRowActions } from './StudyChapterItem';
 import { StudySubjectCard, StudySubjectCardActions } from './StudySubjectCard';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { EASE_APPLE } from '../../lib/motion';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { SPRING_CONTROL, SPRING_NAV, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from '../../lib/motion';
 
 interface StudyTrackerModuleProps {
   subjects: StudySubject[];
@@ -590,7 +590,7 @@ const StudyLiveTimerCard: React.FC<StudyLiveTimerCardProps> = React.memo(({
           {timer.mode === 'countdown' && (
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)]">
               <div
-                className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-200"
+                className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-200"
                 style={{ width: `${timerProgressPercent}%` }}
               />
             </div>
@@ -1878,7 +1878,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
           </p>
           <div className="mt-2 h-1.5 w-full rounded-full bg-[var(--surface-elevated)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--color-success)] transition-all"
+              className="h-full rounded-full bg-[var(--color-success)] transition-[width] duration-200"
               style={{ width: `${summary.overallPercent}%` }}
             />
           </div>
@@ -1941,90 +1941,99 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
 
       {/* Sub-navigation tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-muted)] pb-3">
-        <div className="ld-frosted-segmented inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
-          {[
-            { id: 'subjects' as StudyViewTab, label: `Subjects (${subjects.length})`, icon: <BookOpen className="h-3.5 w-3.5" /> },
-            { id: 'schedule' as StudyViewTab, label: 'Schedule', icon: <Calendar className="h-3.5 w-3.5" /> },
-            { id: 'sessions' as StudyViewTab, label: `Sessions (${sessions.length})`, icon: <Clock className="h-3.5 w-3.5" /> },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  isActive
-                    ? 'text-[var(--accent-primary-fg)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {isActive && (
-                  <span
-                    className="ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--accent-primary)] transition-opacity duration-150"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center gap-1.5">
-                  {tab.icon}
-                  {tab.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <LayoutGroup id="study-view-tabs">
+          <div className="ld-frosted-segmented inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1">
+            {[
+              { id: 'subjects' as StudyViewTab, label: `Subjects (${subjects.length})`, icon: <BookOpen className="h-3.5 w-3.5" /> },
+              { id: 'schedule' as StudyViewTab, label: 'Schedule', icon: <Calendar className="h-3.5 w-3.5" /> },
+              { id: 'sessions' as StudyViewTab, label: `Sessions (${sessions.length})`, icon: <Clock className="h-3.5 w-3.5" /> },
+            ].map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[var(--accent-primary-fg)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="study-view-tab-thumb"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                      className="ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--accent-primary)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {tab.icon}
+                    {tab.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
 
         <div className="flex flex-wrap items-center gap-2">
           {activeTab === 'subjects' && (
-            <div
-              role="group"
-              aria-label="Subject layout"
-              className="ld-frosted-segmented inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-0.5"
-            >
-              {(
-                [
-                  { id: 'grid' as SubjectLayoutMode, label: 'Grid View', icon: <LayoutGrid className="h-3.5 w-3.5" /> },
-                  { id: 'tabs' as SubjectLayoutMode, label: 'Tabs View', icon: <PanelTop className="h-3.5 w-3.5" /> },
-                ]
-              ).map((opt) => {
-                const active = subjectLayout === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSubjectLayout(opt.id)}
-                    className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {active && (
-                      <span
-                        className="ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-muted)] transition-opacity duration-150"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="relative z-10 inline-flex items-center gap-1.5">
-                      {opt.icon}
-                      {opt.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <LayoutGroup id="study-subject-layout">
+              <div
+                role="group"
+                aria-label="Subject layout"
+                className="ld-frosted-segmented inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] p-0.5"
+              >
+                {(
+                  [
+                    { id: 'grid' as SubjectLayoutMode, label: 'Grid View', icon: <LayoutGrid className="h-3.5 w-3.5" /> },
+                    { id: 'tabs' as SubjectLayoutMode, label: 'Tabs View', icon: <PanelTop className="h-3.5 w-3.5" /> },
+                  ]
+                ).map((opt) => {
+                  const active = subjectLayout === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSubjectLayout(opt.id)}
+                      className={`relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="study-layout-thumb"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                          className="ld-frosted-thumb absolute inset-0 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-muted)]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        {opt.icon}
+                        {opt.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           )}
 
         </div>
       </div>
 
-      <motion.div
-        key={activeTab}
-        initial={prefersReduced ? false : { opacity: 0.92, y: 5 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
-      >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : VIEW_TRANSITION }}
+          exit={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4, transition: VIEW_EXIT_TRANSITION }}
+        >
       {/* SUBJECTS TAB */}
       {activeTab === 'subjects' && (
         <div className="space-y-4">
@@ -2281,8 +2290,10 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                   }`}
                 >
                   {selected && (
-                    <span
-                      className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs transition-opacity duration-150"
+                    <motion.span
+                      layoutId="study-subject-tab-pill"
+                      transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
+                      className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs"
                       aria-hidden="true"
                     />
                   )}
@@ -2307,12 +2318,14 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
 
             return (
               <>
+                <AnimatePresence mode="wait" initial={false}>
                 {subjectLayout === 'grid' ? (
                   <motion.div
                     key="subjects-grid"
-                    initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0.9, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, transition: VIEW_EXIT_TRANSITION }}
+                    transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                     className="grid gap-4 items-start grid-flow-row-dense [grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))]"
                   >
                     {gridWidgets.map((widget, wIdx) => {
@@ -2431,12 +2444,15 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                 ) : (
                   <motion.div
                     key="subjects-tabs"
-                    initial={prefersReduced ? false : { opacity: 0.9, y: 4 }}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0.9, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, transition: VIEW_EXIT_TRANSITION }}
+                    transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                     className="space-y-4"
                   >
-                    <div
+                    <LayoutGroup id="study-subject-tabs">
+                    <motion.div
+                      layoutScroll
                       role="tablist"
                       aria-label="Subjects"
                       className="flex items-center gap-1.5 overflow-x-auto pb-1.5 border-b border-[var(--border-muted)]"
@@ -2477,8 +2493,10 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                             }`}
                           >
                             {groupActive && (
-                              <span
-                                className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs transition-opacity duration-150"
+                              <motion.span
+                                layoutId="study-subject-tab-pill"
+                                transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
+                                className="absolute inset-0 rounded-xl border border-[var(--border-muted)] bg-[var(--surface-card)] shadow-xs"
                                 aria-hidden="true"
                               />
                             )}
@@ -2506,13 +2524,16 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                           </button>
                         );
                       })}
-                    </div>
+                    </motion.div>
+                    </LayoutGroup>
 
+                      <AnimatePresence mode="wait" initial={false}>
                       <motion.div
                         key={activeTabWidget.kind === 'group' ? activeTabWidget.key : activeTabSubject.id}
-                        initial={prefersReduced ? false : { opacity: 0.9, y: 5 }}
+                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0.9, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, transition: VIEW_EXIT_TRANSITION }}
+                        transition={prefersReduced ? { duration: 0 } : VIEW_TRANSITION}
                         className={activeTabWidget.kind === 'group' ? 'w-full space-y-3' : 'max-w-5xl space-y-2.5'}
                       >
                         {activeTabWidget.kind === 'group' ? (
@@ -2553,8 +2574,10 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                           renderSubjectCard(activeTabSubject, activeTabWidgetIndex, true)
                         )}
                       </motion.div>
+                      </AnimatePresence>
                   </motion.div>
                 )}
+                </AnimatePresence>
 
               {pointerDragPos && (draggingChapterObj || draggingSubchapterObj) && (
                 <div
@@ -2734,7 +2757,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-[var(--surface-elevated)] overflow-hidden">
                         <div
-                          className="h-full rounded-full transition-all"
+                          className="h-full rounded-full transition-[width] duration-200"
                           style={{ width: `${pct}%`, backgroundColor: subject.color }}
                         />
                       </div>
@@ -2821,6 +2844,7 @@ export const StudyTrackerModule: React.FC<StudyTrackerModuleProps> = React.memo(
         </div>
       )}
         </motion.div>
+      </AnimatePresence>
 
       {/* SUBJECT RIGHT DRAWER */}
       <RightDrawer

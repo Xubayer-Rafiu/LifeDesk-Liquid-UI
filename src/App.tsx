@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import {
   AlarmClock,
   Calculator as CalculatorIcon,
@@ -84,9 +84,11 @@ import {
 } from './lib/db';
 import {
   disposeAudio,
+  getAlarmSoundUrl,
   setMasterAudioConfig,
   startAlarmLoop,
   stopAlarmLoop,
+  stopSoundPreview,
 } from './lib/audio';
 import { sendDesktopNotification, stopVibration, triggerVibration } from './lib/notifications';
 import { acquireWakeLock, releaseWakeLock } from './lib/wakeLock';
@@ -124,7 +126,13 @@ import {
   BACKDROP_TRANSITION,
   BUTTON_TAP,
   EASE_APPLE,
+  MICRO_TRANSITION,
+  POPOVER_VARIANTS,
+  SECTION_ENTER_TRANSITION,
+  SECTION_EXIT_TRANSITION,
   SPRING_CONTROL,
+  SPRING_NAV,
+  SPRING_POPOVER,
   SPRING_SHEET,
   SPRING_SNAPPY,
 } from './lib/motion';
@@ -211,6 +219,7 @@ import { GlobalSearchModal } from './components/common/GlobalSearchModal';
 import { AlertModal } from './components/common/AlertModal';
 import { UpdateBanner } from './components/common/UpdateBanner';
 import { ThemeSegmentedSwitch } from './components/common/ThemeSegmentedSwitch';
+import { SidebarActivePill } from './components/common/SidebarActivePill';
 import { ConflictResolverModal } from './components/sync/ConflictResolverModal';
 
 const SIDEBAR_NAV_ITEM_MAP: Record<
@@ -373,6 +382,10 @@ export default function App() {
   const wallpaperAssetsRef = useRef<WallpaperAsset[]>([]);
   wallpaperAssetsRef.current = wallpaperAssets;
   const sidebarPointerDownRef = useRef<{ x: number; y: number } | null>(null);
+  const desktopSidebarRef = useRef<HTMLElement | null>(null);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const mobileDrawerRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
   const lifeAreasRef = useRef<LifeArea[]>([]);
   lifeAreasRef.current = lifeAreas;
   const lifeGoalsRef = useRef<LifeGoal[]>([]);
@@ -410,6 +423,11 @@ export default function App() {
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const quickAddRef = useRef<HTMLDivElement | null>(null);
   const routeStageRef = useRef<HTMLDivElement>(null);
+  const routeRef = useRef<AppRoute>(route);
+  routeRef.current = route;
+  const routeScrollPositionsRef = useRef<Partial<Record<AppRoute, number>>>({});
+  const lastMountedRouteRef = useRef<AppRoute | null>(null);
+  const skipScrollRestoreRef = useRef(false);
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -624,6 +642,10 @@ export default function App() {
   }, [settings.soundEnabled, settings.soundVolume]);
 
   // Clean up audio resources on unmount
+  useEffect(() => {
+    stopSoundPreview();
+  }, [route]);
+
   useEffect(() => {
     return () => {
       disposeAudio();
@@ -2304,6 +2326,9 @@ export default function App() {
           durationMs: t.durationMs,
           remainingMs: t.remainingMs,
           startedAtMs: t.status === 'running' ? (t.startedAt ?? Date.now()) : null,
+          soundUrl: getAlarmSoundUrl(t.sound, settings.customSoundDataUrl),
+          soundEnabled: settings.soundEnabled,
+          soundVolume: settings.soundVolume,
           theme: isDarkActive ? 'dark' : 'light',
         },
         {
@@ -2337,6 +2362,9 @@ export default function App() {
     handlePauseTimer,
     handleRequestStartTimer,
     handleResetTimer,
+    settings.customSoundDataUrl,
+    settings.soundEnabled,
+    settings.soundVolume,
   ]);
 
   // Snoozed Alarms exact completion scheduler (wakes cleanly when earliest snooze ends)
@@ -2694,6 +2722,8 @@ export default function App() {
   };
 
   const openNearbySettings = () => {
+    skipScrollRestoreRef.current = true;
+    delete routeScrollPositionsRef.current.settings;
     setRoute('settings');
     setMobileMenuOpen(false);
     window.setTimeout(() => {
@@ -2765,6 +2795,7 @@ export default function App() {
 
       {/* Desktop Sidebar */}
       <aside
+        ref={desktopSidebarRef}
         onPointerDown={(e) => {
           sidebarPointerDownRef.current = { x: e.clientX, y: e.clientY };
         }}
@@ -2773,13 +2804,21 @@ export default function App() {
           updateSettings({ sidebarCollapsed: !settings.sidebarCollapsed });
         }}
         title={settings.sidebarCollapsed ? 'Click empty space to expand sidebar' : 'Click empty space to collapse sidebar'}
-        className={`ld-sidebar relative z-20 hidden md:flex h-full shrink-0 flex-col border-r border-[var(--border-muted)] bg-[var(--sidebar-background)] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+        className={`ld-sidebar relative z-20 hidden md:flex h-full shrink-0 flex-col border-r border-[var(--border-muted)] bg-[var(--sidebar-background)] transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
           settings.sidebarCollapsed ? 'w-[68px]' : 'w-60'
         }`}
       >
+        <SidebarActivePill
+          containerRef={desktopSidebarRef}
+          scrollContainerRef={desktopNavRef}
+          activeKey={route}
+          insetClass="inset-x-2.5"
+          layoutSignature={`${settings.sidebarOrder?.join(',') ?? ''}|${settings.sidebarCollapsed ? '1' : '0'}`}
+        />
+
         {/* Fixed Logo Header: full readable icon when collapsed, no cramped arrow, click logo to expand */}
         <div
-          className={`flex h-14 items-center border-b border-[var(--border-muted)] ${
+          className={`relative z-10 flex h-14 items-center border-b border-[var(--border-muted)] ${
             settings.sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
@@ -2823,7 +2862,7 @@ export default function App() {
           )}
         </div>
 
-        <nav className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-5">
+        <nav ref={desktopNavRef} className="relative z-10 flex-1 min-h-0 overflow-y-auto p-2.5 space-y-5">
           {/* MAIN */}
           <div className="space-y-1">
             {!settings.sidebarCollapsed && (
@@ -2837,12 +2876,14 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
+                  data-sidebar-active={active ? 'true' : undefined}
+                  aria-current={active ? 'page' : undefined}
                   onMouseEnter={() => prefetchRoute(item.id)}
                   onFocus={() => prefetchRoute(item.id)}
                   onPointerDown={() => prefetchRoute(item.id)}
                   onClick={() => setRoute(item.id)}
                   title={settings.sidebarCollapsed ? item.label : undefined}
-                  className={`relative flex h-9 w-full items-center gap-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                  className={`group relative flex h-9 w-full items-center gap-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                     settings.sidebarCollapsed ? 'justify-center px-0' : 'px-3'
                   } ${
                     active
@@ -2850,16 +2891,16 @@ export default function App() {
                       : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {active && (
-                    <span
-                      className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40 transition-opacity duration-150"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className={`relative z-10 shrink-0 flex items-center justify-center ${active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`}>
-                    {item.icon}
+                  <span
+                    className={`relative z-10 flex items-center gap-3 min-w-0 ${
+                      prefersReduced ? '' : 'transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-[0.98]'
+                    }`}
+                  >
+                    <span className={`shrink-0 flex items-center justify-center transition-colors duration-150 ${active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`}>
+                      {item.icon}
+                    </span>
+                    {!settings.sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </span>
-                  {!settings.sidebarCollapsed && <span className="relative z-10 truncate">{item.label}</span>}
                 </button>
               );
             })}
@@ -2874,7 +2915,7 @@ export default function App() {
             )}
             <motion.button
               type="button"
-              whileTap={BUTTON_TAP}
+              whileTap={prefersReduced ? undefined : BUTTON_TAP}
               disabled={nearbySyncing}
               onClick={() => void handleSyncAllDevices()}
               title={
@@ -2917,7 +2958,7 @@ export default function App() {
         </nav>
 
         {/* PREFERENCES & Footer */}
-        <div className="border-t border-[var(--border-muted)] p-2.5 space-y-2">
+        <div className="relative z-10 border-t border-[var(--border-muted)] p-2.5 space-y-2">
           {!settings.sidebarCollapsed && (
             <div className="px-3 text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
               Preferences
@@ -2933,12 +2974,14 @@ export default function App() {
 
           <button
             type="button"
+            data-sidebar-active={route === 'settings' ? 'true' : undefined}
+            aria-current={route === 'settings' ? 'page' : undefined}
             onMouseEnter={() => prefetchRoute('settings')}
             onFocus={() => prefetchRoute('settings')}
             onPointerDown={() => prefetchRoute('settings')}
             onClick={() => setRoute('settings')}
             title={settings.sidebarCollapsed ? 'Settings' : undefined}
-            className={`relative flex h-9 w-full items-center gap-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+            className={`group relative flex h-9 w-full items-center gap-3 rounded-lg text-xs font-medium transition-colors duration-150 whitespace-nowrap cursor-pointer ${
               settings.sidebarCollapsed ? 'justify-center px-0' : 'px-3'
             } ${
               route === 'settings'
@@ -2946,14 +2989,14 @@ export default function App() {
                 : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
             }`}
           >
-            {route === 'settings' && (
-              <span
-                className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40 transition-opacity duration-150"
-                aria-hidden="true"
-              />
-            )}
-            <SettingsIcon className={`relative z-10 h-4 w-4 shrink-0 ${route === 'settings' ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`} />
-            {!settings.sidebarCollapsed && <span className="relative z-10">Settings</span>}
+            <span
+              className={`relative z-10 flex items-center gap-3 min-w-0 ${
+                prefersReduced ? '' : 'transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-[0.98]'
+              }`}
+            >
+              <SettingsIcon className={`h-4 w-4 shrink-0 transition-colors duration-150 ${route === 'settings' ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`} />
+              {!settings.sidebarCollapsed && <span>Settings</span>}
+            </span>
           </button>
         </div>
       </aside>
@@ -2971,12 +3014,13 @@ export default function App() {
           onClick={() => setMobileMenuOpen(false)}
         >
           <motion.aside
+            ref={mobileDrawerRef}
             key="mobile-nav-panel"
             initial={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '-100%' }}
             animate={{ opacity: 1, x: 0 }}
             exit={prefersReduced ? { opacity: 0, x: 0 } : { opacity: 0.92, x: '-100%' }}
             transition={prefersReduced ? { duration: 0 } : SPRING_SHEET}
-            className="ld-mobile-drawer flex h-full w-64 flex-col bg-[var(--sidebar-background)] border-r border-[var(--border-muted)] p-3 shadow-2xl cursor-pointer"
+            className="ld-mobile-drawer relative flex h-full w-64 flex-col bg-[var(--sidebar-background)] border-r border-[var(--border-muted)] p-3 shadow-2xl cursor-pointer"
             onPointerDown={(e) => {
               sidebarPointerDownRef.current = { x: e.clientX, y: e.clientY };
             }}
@@ -2986,7 +3030,14 @@ export default function App() {
               setMobileMenuOpen(false);
             }}
           >
-            <div className="flex items-center justify-between px-2 py-2 border-b border-[var(--border-muted)]">
+            <SidebarActivePill
+              containerRef={mobileDrawerRef}
+              scrollContainerRef={mobileNavRef}
+              activeKey={route}
+              insetClass="inset-x-3"
+              layoutSignature={settings.sidebarOrder?.join(',') ?? ''}
+            />
+            <div className="relative z-10 flex items-center justify-between px-2 py-2 border-b border-[var(--border-muted)]">
               <div className="flex items-center gap-2.5">
                 <img
                   src="/icons/icon-128x128.png"
@@ -3008,7 +3059,7 @@ export default function App() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <nav className="flex-1 overflow-y-auto py-3 space-y-5">
+            <nav ref={mobileNavRef} className="relative z-10 flex-1 overflow-y-auto py-3 space-y-5">
               <div className="space-y-1">
                 <div className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
                   Main
@@ -3019,24 +3070,20 @@ export default function App() {
                     <button
                       key={item.id}
                       type="button"
+                      data-sidebar-active={active ? 'true' : undefined}
+                      aria-current={active ? 'page' : undefined}
                       onPointerDown={() => prefetchRoute(item.id)}
                       onFocus={() => prefetchRoute(item.id)}
                       onClick={() => {
                         setRoute(item.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`relative flex h-9 w-full items-center gap-3 rounded-lg px-3 text-xs font-medium transition-colors ${
+                      className={`group relative flex h-9 w-full items-center gap-3 rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer ${
                         active
                           ? 'text-[var(--text-primary)]'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {active && (
-                        <span
-                          className="ld-nav-pill pointer-events-none absolute inset-0 rounded-lg bg-[var(--accent-primary)]/15 dark:bg-[var(--accent-primary)]/20 ring-1 ring-inset ring-[var(--accent-primary)]/40 transition-opacity duration-150"
-                          aria-hidden="true"
-                        />
-                      )}
                       <span className={`relative z-10 shrink-0 flex items-center justify-center ${active ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`}>
                         {item.icon}
                       </span>
@@ -3071,7 +3118,7 @@ export default function App() {
                 </button>
               </div>
             </nav>
-            <div className="border-t border-[var(--border-muted)] pt-3 space-y-2">
+            <div className="relative z-10 border-t border-[var(--border-muted)] pt-3 space-y-2">
               <div className="px-2 text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
                 Preferences
               </div>
@@ -3082,14 +3129,21 @@ export default function App() {
               />
               <button
                 type="button"
+                data-sidebar-active={route === 'settings' ? 'true' : undefined}
+                aria-current={route === 'settings' ? 'page' : undefined}
+                onPointerDown={() => prefetchRoute('settings')}
                 onClick={() => {
                   setRoute('settings');
                   setMobileMenuOpen(false);
                 }}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-[var(--text-strong)]"
+                className={`relative flex h-9 w-full items-center gap-3 rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer ${
+                  route === 'settings'
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-strong)] hover:bg-[var(--surface-hover)]'
+                }`}
               >
-                <SettingsIcon className="h-4 w-4" />
-                <span>Settings</span>
+                <SettingsIcon className={`relative z-10 h-4 w-4 shrink-0 ${route === 'settings' ? 'text-[var(--accent-primary)] dark:text-[var(--accent-secondary)]' : ''}`} />
+                <span className="relative z-10">Settings</span>
               </button>
             </div>
           </motion.aside>
@@ -3139,7 +3193,7 @@ export default function App() {
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <motion.button
-              whileTap={BUTTON_TAP}
+              whileTap={prefersReduced ? undefined : BUTTON_TAP}
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search"
@@ -3154,7 +3208,7 @@ export default function App() {
 
             <div ref={quickAddRef} className="relative">
               <motion.button
-                whileTap={BUTTON_TAP}
+                whileTap={prefersReduced ? undefined : BUTTON_TAP}
                 type="button"
                 aria-expanded={quickAddOpen}
                 aria-haspopup="menu"
@@ -3171,10 +3225,10 @@ export default function App() {
                   <motion.div
                     role="menu"
                     aria-label="Quick Add"
-                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
-                    transition={prefersReduced ? { duration: 0 } : SPRING_CONTROL}
+                    initial={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.initial}
+                    animate={POPOVER_VARIANTS.animate}
+                    exit={prefersReduced ? { opacity: 0 } : POPOVER_VARIANTS.exit}
+                    transition={prefersReduced ? { duration: 0 } : SPRING_POPOVER}
                     onClick={(e) => e.stopPropagation()}
                     className="ld-popover absolute right-0 top-full z-40 mt-1.5 w-48 origin-top-right rounded-xl border border-[var(--border-muted)] bg-[var(--surface-elevated)] p-1.5 shadow-xl"
                   >
@@ -3221,6 +3275,11 @@ export default function App() {
         {/* Main Scrollable Viewport */}
         <main
           ref={mainScrollRef}
+          onScroll={() => {
+            if (!isFullPageRoute && mainScrollRef.current) {
+              routeScrollPositionsRef.current[routeRef.current] = mainScrollRef.current.scrollTop;
+            }
+          }}
           className={`flex-1 min-h-0 ${
             isFullPageRoute
               ? 'flex flex-col overflow-hidden p-0 pb-[calc(3.55rem+env(safe-area-inset-bottom,0px))] md:pb-0'
@@ -3257,10 +3316,10 @@ export default function App() {
             {syncNotice && (
               <motion.div
                 key="sync-notice"
-                initial={{ opacity: 0, y: -8 }}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={prefersReduced ? { duration: 0 } : MICRO_TRANSITION}
                 className={`${
                   isFullPageRoute ? 'mx-3 mt-3 sm:mx-6 sm:mt-4 mb-2' : 'mb-4'
                 } flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
@@ -3303,18 +3362,36 @@ export default function App() {
               </div>
             }
           >
+          <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            ref={routeStageRef}
+            ref={(node) => {
+              (routeStageRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+              if (node && lastMountedRouteRef.current !== route) {
+                lastMountedRouteRef.current = route;
+                if (!skipScrollRestoreRef.current && mainScrollRef.current && !isFullPageRoute) {
+                  mainScrollRef.current.scrollTop = routeScrollPositionsRef.current[route] ?? 0;
+                }
+                skipScrollRestoreRef.current = false;
+              }
+            }}
             key={route}
             initial={
               prefersReduced
                 ? false
                 : isFullPageRoute
-                ? { opacity: 0.94 }
-                : { opacity: 0.92, y: 5 }
+                ? { opacity: 0 }
+                : { opacity: 0, y: 6 }
             }
-            animate={isFullPageRoute ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            transition={prefersReduced ? { duration: 0 } : { duration: 0.16, ease: EASE_APPLE }}
+            animate={
+              isFullPageRoute
+                ? { opacity: 1, transition: prefersReduced ? { duration: 0 } : SECTION_ENTER_TRANSITION }
+                : { opacity: 1, y: 0, transition: prefersReduced ? { duration: 0 } : SECTION_ENTER_TRANSITION }
+            }
+            exit={
+              prefersReduced
+                ? { opacity: 1 }
+                : { opacity: 0, transition: SECTION_EXIT_TRANSITION }
+            }
             onAnimationStart={() => {
               routeStageRef.current?.classList.add('ld-route-transitioning');
             }}
@@ -3532,6 +3609,7 @@ export default function App() {
                 />
               )}
           </motion.div>
+          </AnimatePresence>
           </Suspense>
         </main>
       </div>
@@ -3559,7 +3637,9 @@ export default function App() {
         aria-label="Primary mobile navigation"
         className="ld-mobile-nav md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border-muted)] bg-[var(--surface-card)] pb-safe"
       >
-        <div
+        <LayoutGroup id="mobile-bottom-nav">
+        <motion.div
+          layoutScroll={bottomNavOverflow || undefined}
           className={
             bottomNavOverflow
               ? 'flex items-stretch overflow-x-auto no-scrollbar'
@@ -3577,7 +3657,7 @@ export default function App() {
               <motion.button
                 key={item.id}
                 type="button"
-                whileTap={BUTTON_TAP}
+                whileTap={prefersReduced ? undefined : BUTTON_TAP}
                 onPointerDown={() => prefetchRoute(item.id)}
                 onFocus={() => prefetchRoute(item.id)}
                 onClick={() => setRoute(item.id)}
@@ -3592,9 +3672,11 @@ export default function App() {
                 }`}
               >
                 {active && (
-                  <span
+                  <motion.span
+                    layoutId="mobile-bottom-indicator"
+                    transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
                     aria-hidden="true"
-                    className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)] transition-opacity duration-150"
+                    className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)]"
                   />
                 )}
                 <span className="relative flex items-center justify-center">{item.icon}</span>
@@ -3604,7 +3686,7 @@ export default function App() {
           })}
           <motion.button
             type="button"
-            whileTap={BUTTON_TAP}
+            whileTap={prefersReduced ? undefined : BUTTON_TAP}
             onClick={() => setMobileMenuOpen(true)}
             title="More sections"
             aria-label="More sections"
@@ -3617,9 +3699,11 @@ export default function App() {
             }`}
           >
             {!isRouteInBottomNav && (
-              <span
+              <motion.span
+                layoutId="mobile-bottom-indicator"
+                transition={prefersReduced ? { duration: 0 } : SPRING_NAV}
                 aria-hidden="true"
-                className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)] transition-opacity duration-150"
+                className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)] dark:bg-[var(--accent-secondary)]"
               />
             )}
             <span className="relative flex items-center justify-center">
@@ -3633,7 +3717,8 @@ export default function App() {
             </span>
             <span className="truncate max-w-full leading-tight">More</span>
           </motion.button>
-        </div>
+        </motion.div>
+        </LayoutGroup>
       </nav>
 
       {/* Ringing Alarm / Timer / Event Reminder Modal */}
